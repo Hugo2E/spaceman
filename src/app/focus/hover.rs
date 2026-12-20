@@ -10,8 +10,10 @@ use super::super::*;
 impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     /// Focuses the visible tile `window_id` the pointer rests on at `point`,
     /// unless the Lab is off, the pointer has moved on, a button is held, a
-    /// drag or a Space slide is under way, Spaceman put the pointer there, or
-    /// another window is in front of the point by the time the hover runs.
+    /// drag is under way, Spaceman put the pointer there, or another window is
+    /// in front of the point by the time the hover runs. During a Space slide
+    /// it focuses nothing and returns the hold in `space_hold_until`, so the
+    /// main thread can retry the hover once the slide settles.
     pub(in crate::app) fn focus_hovered(
         &mut self,
         window_id: u32,
@@ -28,16 +30,25 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             || self.gesture.is_some()
             || self.backend.any_mouse_button_down()
             || pointer != Some(point)
-            || self.space_transition_until().is_some()
             // Outside every display's usable frame (menu bar or pinned Dock strip, #729).
             || !outputs
                 .frames()
                 .any(|frame| frame.contains(point.0, point.1))
-            // The pointer stayed put but what is in front of it changed while
-            // the hover waited in the queue: a workspace switch showed a float
-            // over the tile (#539). Hovering never raises a tile over it.
-            || self.backend.hover_window_at(point, &outputs) != Some(window_id)
         {
+            return Ok(self.status(0, &outputs));
+        }
+        // A Space slide is under way: report how long it holds, so the main
+        // thread retries this hover once it settles if the pointer is still
+        // resting here, instead of losing it until the pointer moves (#1005).
+        if let Some(until) = self.space_transition_until() {
+            let mut status = self.status(0, &outputs);
+            status.space_hold_until = Some(until);
+            return Ok(status);
+        }
+        // The pointer stayed put but what is in front of it changed while the
+        // hover waited in the queue: a workspace switch showed a float over the
+        // tile (#539). Hovering never raises a tile over it.
+        if self.backend.hover_window_at(point, &outputs) != Some(window_id) {
             return Ok(self.status(0, &outputs));
         }
         let Some(target) = self.visible_tile(window_id, &outputs) else {

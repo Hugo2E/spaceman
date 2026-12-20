@@ -19,6 +19,8 @@ pub(super) struct HoverTracker {
     rest: Option<((i32, i32), Instant)>,
     /// The pointer moved since the last hover or interruption.
     armed: bool,
+    /// Where the hover the worker is running right now rests, if one is.
+    in_flight: Option<(i32, i32)>,
 }
 
 impl HoverTracker {
@@ -55,6 +57,28 @@ impl HoverTracker {
     pub(super) const fn interrupt(&mut self) {
         self.rest = None;
         self.armed = false;
+    }
+
+    /// The worker started running the hover at `point`.
+    pub(super) const fn dispatched(&mut self, point: (i32, i32)) {
+        self.in_flight = Some(point);
+    }
+
+    /// The worker finished its current command. When that was a hover it held
+    /// back for a Space slide until `hold_until`, the hover fires again once the
+    /// slide settles, provided the pointer is still resting where it was and
+    /// nothing interrupted it meanwhile; otherwise it would be lost until the
+    /// pointer moved (#1005).
+    pub(super) fn finished(&mut self, hold_until: Option<Instant>) {
+        let (Some(point), Some(until)) = (self.in_flight.take(), hold_until) else {
+            return;
+        };
+        if self.armed || self.rest.map(|(rested, _)| rested) != Some(point) {
+            return;
+        }
+        let since = until.checked_sub(HOVER_DELAY).unwrap_or(until);
+        self.rest = Some((point, since));
+        self.armed = true;
     }
 
     /// `action` was just queued. A keyboard or `ctl` focus change, or a
@@ -145,6 +169,49 @@ mod tests {
         assert_eq!(hover.observe(Some((40, 0)), at(400)), None);
         assert_eq!(hover.observe(Some((41, 0)), at(425)), None);
         assert_eq!(hover.observe(Some((41, 0)), at(575)), Some((41, 0)));
+    }
+
+    #[test]
+    fn a_hover_held_back_by_a_space_slide_fires_again_once_it_settles() {
+        // #1005: the worker got to the hover while a Space slide held layout.
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut hover = HoverTracker::default();
+        hover.observe(Some((0, 0)), at(0));
+        assert_eq!(hover.observe(Some((90, 10)), at(25)), None);
+        assert_eq!(hover.observe(Some((90, 10)), at(175)), Some((90, 10)));
+        hover.dispatched((90, 10));
+        hover.finished(Some(at(600)));
+        assert_eq!(hover.observe(Some((90, 10)), at(400)), None);
+        assert_eq!(hover.observe(Some((90, 10)), at(600)), Some((90, 10)));
+        // Once, as usual.
+        hover.dispatched((90, 10));
+        hover.finished(None);
+        assert_eq!(hover.observe(Some((90, 10)), at(2000)), None);
+    }
+
+    #[test]
+    fn a_held_back_hover_stays_dropped_after_an_interruption_or_a_move() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut hover = HoverTracker::default();
+        hover.observe(Some((0, 0)), at(0));
+        hover.observe(Some((90, 10)), at(25));
+        assert_eq!(hover.observe(Some((90, 10)), at(175)), Some((90, 10)));
+        hover.dispatched((90, 10));
+        // A keyboard focus command chose focus while the hover ran (#732).
+        hover.note_action(&WorkerAction::Focus(crate::Direction::Left));
+        hover.finished(Some(at(300)));
+        assert_eq!(hover.observe(Some((90, 10)), at(1000)), None);
+        // The pointer moved on: its own rest hovers there, not the old point.
+        hover.observe(Some((0, 0)), at(1025));
+        hover.observe(Some((50, 10)), at(1050));
+        assert_eq!(hover.observe(Some((50, 10)), at(1200)), Some((50, 10)));
+        hover.dispatched((50, 10));
+        hover.observe(Some((60, 10)), at(1225));
+        hover.finished(Some(at(1300)));
+        assert_eq!(hover.observe(Some((60, 10)), at(1300)), None);
+        assert_eq!(hover.observe(Some((60, 10)), at(1375)), Some((60, 10)));
     }
 
     #[test]

@@ -383,6 +383,12 @@ impl MainThreadAgent {
                     self.worker.finish_command();
                     self.worker_gesture_in_flight = false;
                     let switch = self.switch_in_flight.take();
+                    self.hover.finished(
+                        result
+                            .as_ref()
+                            .ok()
+                            .and_then(|status| status.space_hold_until),
+                    );
                     self.cancelled.store(false, Ordering::Release);
                     self.latest_focus_cues = *focus_cues;
                     if self.bridge.sync_switcher_result(
@@ -471,6 +477,7 @@ impl MainThreadAgent {
                     self.worker.finish_command();
                     self.worker_gesture_in_flight = false;
                     self.switch_in_flight = None;
+                    self.hover.finished(None);
                     self.set_drag_outline(None);
                     self.clear_ghost_displays();
                     self.clear_focus_cues();

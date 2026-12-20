@@ -190,6 +190,13 @@ pub(super) const fn switch_target(input: &QueuedInput) -> Option<crate::Workspac
     }
 }
 
+const fn is_hover(input: &QueuedInput) -> bool {
+    matches!(
+        input,
+        QueuedInput::Action(WorkerAction::FocusHovered { .. })
+    )
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum QueuedInput {
     Action(WorkerAction),
@@ -201,6 +208,12 @@ pub(super) struct InputQueue(VecDeque<QueuedInput>);
 
 impl InputQueue {
     pub(super) fn push(&mut self, input: QueuedInput) -> Result<(), &'static str> {
+        // Only the newest hover counts: an older one still waiting behind a
+        // slow command rests where the pointer no longer is, so the worker
+        // would only drop it after the wait (#1005).
+        if is_hover(&input) {
+            self.0.retain(|queued| !is_hover(queued));
+        }
         if self.0.len() >= MAX_PENDING_INPUTS {
             return Err("Input queue full; command was not queued");
         }
@@ -701,6 +714,30 @@ mod tests {
             queue.pop(),
             Some(QueuedInput::Action(WorkerAction::SwitchWorkspace(two)))
         );
+        assert!(queue.is_empty());
+    }
+
+    /// #1005: hovers queued behind a slow command keep only the newest one.
+    #[test]
+    fn a_newer_hover_replaces_one_still_queued() {
+        let hover = |x| {
+            QueuedInput::Action(WorkerAction::FocusHovered {
+                window_id: 7,
+                point: (x, 10),
+            })
+        };
+        let mut queue = InputQueue::default();
+        queue.push(hover(1)).unwrap();
+        queue
+            .push(QueuedInput::Action(WorkerAction::ToggleLayout))
+            .unwrap();
+        queue.push(hover(2)).unwrap();
+        queue.push(hover(3)).unwrap();
+        assert_eq!(
+            queue.pop(),
+            Some(QueuedInput::Action(WorkerAction::ToggleLayout))
+        );
+        assert_eq!(queue.pop(), Some(hover(3)));
         assert!(queue.is_empty());
     }
 

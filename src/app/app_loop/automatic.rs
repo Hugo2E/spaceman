@@ -282,6 +282,10 @@ impl MainThreadAgent {
             self.cancelled.store(false, Ordering::Release);
             let is_gesture = matches!(input, QueuedInput::Gesture(_));
             let switch = switch_target(&input);
+            let hover = match &input {
+                QueuedInput::Action(WorkerAction::FocusHovered { point, .. }) => Some(*point),
+                _ => None,
+            };
             let build = |outputs| match input {
                 QueuedInput::Action(action) => WorkerCommand::Action(action, outputs),
                 QueuedInput::Gesture(gesture) => WorkerCommand::Gesture(gesture, false, outputs),
@@ -293,6 +297,9 @@ impl MainThreadAgent {
             if sent {
                 self.worker_gesture_in_flight = is_gesture;
                 self.switch_in_flight = switch;
+                if let Some(point) = hover {
+                    self.hover.dispatched(point);
+                }
                 self.pending_inputs.pop();
             }
         }

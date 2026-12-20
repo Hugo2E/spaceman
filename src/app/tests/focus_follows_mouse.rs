@@ -202,3 +202,28 @@ fn hover_outside_every_displays_usable_frame_does_not_focus() {
     hover(&mut rt, &window(60), outside);
     assert_eq!(rt.backend.focused, Some(window(10)));
 }
+
+#[test]
+fn a_hover_during_a_space_slide_reports_the_hold_and_focuses_after_it() {
+    // #1005: the hover runs while a Space slide holds layout. It focuses
+    // nothing, and reports the hold so the main thread retries it afterwards.
+    let point = (1200, 200);
+    let mut rt = two_displays(LAB, point);
+    rt.backend.space_changed_at = Some(rt.backend.now());
+    let action = WorkerAction::FocusHovered {
+        window_id: window(60).window_id,
+        point,
+    };
+    let Some(WorkerResult::Status { result, .. }) = rt.execute(
+        WorkerCommand::Action(action, outputs()),
+        &AtomicBool::new(false),
+    ) else {
+        panic!("missing worker status");
+    };
+    assert!(result.unwrap().space_hold_until.is_some());
+    assert_eq!(rt.backend.focused, Some(window(10)));
+    // Once the slide settled, the retried hover focuses the tile.
+    rt.backend.space_changed_at = None;
+    hover(&mut rt, &window(60), point);
+    assert_eq!(rt.backend.focused, Some(window(60)));
+}

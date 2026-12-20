@@ -314,9 +314,10 @@ dim_inactive_displays = false # subtle dark wash over inactive displays
 - `focus_follows_mouse`: focuses a visible tile after the pointer moves onto it and rests for ~150
   ms without a click, so passing across tiles toward the menu bar or leaving a stationary pointer
   after a keyboard switch never steals focus. Floats, the Scratchpad, unmanaged windows, open menus,
-  held mouse buttons, Space slides, Mission Control / App Exposé / Show Desktop, the menu bar, the
-  Dock, the Workspace HUD, Settings, and warps performed by `settings.mouse_follows_focus` do not
-  trigger hover focus (until the pointer moves again).
+  held mouse buttons, Mission Control / App Exposé / Show Desktop, the menu bar, the Dock, the
+  Workspace HUD, Settings, and warps performed by `settings.mouse_follows_focus` do not trigger
+  hover focus (until the pointer moves again). A pointer resting on a tile during a Space slide
+  focuses it once the slide settles. Only the newest rest counts while Spaceman is busy.
 - `window_overlay`: holding `[shortcuts] modifier` + `Shift` (`Option+Shift` by default) dims the
   window under the pointer and opens a non-activating action card on it (see
   [Controls › Window Overlay](controls.md#window-overlay-lab)).
