@@ -298,6 +298,7 @@ pub fn focused_window() -> Option<PhysicalWindowId> {
     let id = frontmost_application()?;
     let element = application_element(id.pid);
     let focused = attribute::<AXUIElement>(&element, "AXFocusedWindow").ok()?;
+    let focused = ax::sheet_parent(&focused).unwrap_or(focused);
     physical_window_id(&id, &focused)
 }
 

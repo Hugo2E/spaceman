@@ -647,6 +647,25 @@ pub(super) fn is_desktop_role(role: Option<&str>, subrole: Option<&str>) -> bool
     role == Some("AXDesktop") || subrole == Some("AXDesktop")
 }
 
+/// Whether an Accessibility role names a sheet, which macOS attaches to another window.
+pub(super) fn is_sheet_role(role: Option<&str>) -> bool {
+    role == Some("AXSheet")
+}
+
+/// The window `element` is attached to when it is a sheet, else `None`. A sheet (such as
+/// Chrome's "Allow remote debugging?") becomes the app's `AXFocusedWindow` with a window ID of
+/// its own that no workspace owns; its parent is the window a workspace owns (#1017).
+pub(super) fn sheet_parent(element: &AXUIElement) -> Option<CFRetained<AXUIElement>> {
+    set_ax_timeout(element);
+    let role = attribute::<CFString>(element, "AXRole").ok()?.to_string();
+    if !is_sheet_role(Some(&role)) {
+        return None;
+    }
+    let parent = attribute::<AXUIElement>(element, "AXWindow").ok()?;
+    set_ax_timeout(&parent);
+    Some(parent)
+}
+
 /// Whether `element` is Finder's desktop: selecting a desktop item makes it Finder's
 /// `AXFocusedWindow`, which has no `CGWindowID` (#991).
 pub(super) fn is_desktop_element(element: &AXUIElement) -> bool {

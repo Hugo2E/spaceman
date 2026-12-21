@@ -7,7 +7,7 @@ use super::{
     apply::{group_placements_by_app, position_matches},
     ax::{
         EXPOSE_DOCK_LAYER, EXPOSE_SHIELD_LAYER, StackedWindow, WindowServerWindow, hover_target,
-        is_desktop_role, is_expose_overlay_surface, should_ignore_missing_window_id,
+        is_desktop_role, is_expose_overlay_surface, is_sheet_role, should_ignore_missing_window_id,
         windows_reaching_point,
     },
     classify::{
@@ -822,6 +822,15 @@ fn finders_desktop_is_recognized_as_the_desktop() {
     assert!(!is_desktop_role(Some("AXWindow"), Some("AXStandardWindow")));
     assert!(!is_desktop_role(Some("AXScrollArea"), None));
     assert!(!is_desktop_role(None, None));
+}
+
+#[test]
+fn only_sheets_resolve_to_their_parent_window() {
+    // #1017: a focused sheet stands in for the window it is attached to.
+    assert!(is_sheet_role(Some("AXSheet")));
+    assert!(!is_sheet_role(Some("AXWindow")));
+    assert!(!is_sheet_role(Some("AXScrollArea")));
+    assert!(!is_sheet_role(None));
 }
 
 #[test]

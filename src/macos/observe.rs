@@ -19,7 +19,7 @@ use super::{
     apply::{cache_managed_window, prune_managed_app},
     ax::{
         application_element, attribute, cf_array_items, is_non_standard_window_element,
-        optional_bool_attribute, physical_window_id, set_ax_timeout,
+        optional_bool_attribute, physical_window_id, set_ax_timeout, sheet_parent,
     },
     classify::{
         DialogHint, OffscreenDialogTraits, TitleBar, TitleButton, WindowSubrole, is_chromium_popup,
@@ -312,9 +312,7 @@ pub(super) fn observe_application(
     let focused_id = focused_element
         .as_ref()
         .and_then(|window| physical_window_id(&id, window));
-    let focused = focused_id
-        .clone()
-        .filter(|window| onscreen.contains_key(&window.window_id));
+    let mut focused_listed = false;
     let mut observed = Vec::new();
     let mut current_windows = HashSet::new();
     let mut skipped_without_wid = 0usize;
@@ -327,6 +325,7 @@ pub(super) fn observe_application(
         .chain(cf_array_items::<AXUIElement>(&windows).map(|window| (window, None)));
     for (window, known_id) in elements {
         set_ax_timeout(window);
+        let listed = known_id.is_none();
         let Some(window_id) = known_id.or_else(|| physical_window_id(&id, window)) else {
             if is_non_standard_window_element(window) {
                 skipped_without_wid += 1;
@@ -336,6 +335,7 @@ pub(super) fn observe_application(
             log_observe_once(&id, &bundle_id, "unavailable", &error);
             return Some(AppObservation::Unavailable { app: id, error });
         };
+        focused_listed |= listed && focused_id.as_ref() == Some(&window_id);
         if !current_windows.insert(window_id.clone()) {
             continue;
         }
@@ -360,6 +360,18 @@ pub(super) fn observe_application(
         }
     }
     prune_managed_app(&id, &current_windows);
+    // Only a focused element missing from `AXWindows` (a sheet or modal panel) can be a sheet, so
+    // the common case skips the extra `AXRole` read.
+    let focused_id = if focused_listed {
+        focused_id
+    } else {
+        focused_element
+            .as_deref()
+            .and_then(sheet_parent)
+            .and_then(|parent| physical_window_id(&id, &parent))
+            .or(focused_id)
+    };
+    let focused = focused_id.filter(|window| onscreen.contains_key(&window.window_id));
 
     if regular
         && observed.is_empty()
