@@ -458,10 +458,31 @@ fn same_launch(observed: u64, recorded: u64) -> bool {
             && observed.abs_diff(recorded) <= LAUNCH_TIME_TOLERANCE_MS)
 }
 
+/// Whether the recorded launch of the app is still running. `LaunchServices` briefly reports
+/// no app at all as running whenever another app registers or exits (#1014), so its "no" only
+/// counts when the kernel has no live process from that launch either.
 pub(super) fn process_incarnation_matches(id: &AppInstanceId) -> bool {
-    autoreleasepool(|_| running_application(id).is_some())
+    autoreleasepool(|_| running_application(id).is_some()) || kernel_incarnation_matches(id)
 }
 
+/// Whether the kernel has a live process `id.pid` started by the recorded launch.
+fn kernel_incarnation_matches(id: &AppInstanceId) -> bool {
+    process_start_time(id.pid)
+        .is_some_and(|started| kernel_start_matches_launch(started, id.launched_at))
+}
+
+/// How long after the recorded launch its process may have been started by the kernel.
+/// `launchDate` is stamped when the launch is requested, which can precede the process by over
+/// a second (#1014); a process that reused the pid starts long after the original exited.
+const KERNEL_START_LAG_MS: u64 = 10_000;
+
+/// Whether a process the kernel started at `started` ms is the launch recorded at `recorded` ms.
+fn kernel_start_matches_launch(started: u64, recorded: u64) -> bool {
+    same_launch(started, recorded)
+        || (recorded != 0 && started > recorded && started - recorded <= KERNEL_START_LAG_MS)
+}
+
+/// Whether the app is still running; when it is not, its cached Accessibility handles go.
 #[must_use]
 pub fn is_process_incarnation_running(id: &AppInstanceId) -> bool {
     let running = process_incarnation_matches(id);
@@ -598,6 +619,10 @@ pub(super) fn launch_time(application: &NSRunningApplication, pid: i32) -> u64 {
     )
 }
 
+/// `SZOMB` from `<sys/proc.h>`: the process has exited and awaits collection by its parent.
+const ZOMBIE_PROCESS_STATUS: u32 = 5;
+
+/// The kernel start time, in ms since the epoch, of the live process `pid`.
 pub(super) fn process_start_time(pid: i32) -> Option<u64> {
     if pid <= 0 {
         return None;
@@ -620,6 +645,10 @@ pub(super) fn process_start_time(pid: i32) -> Option<u64> {
     }
     // SAFETY: the kernel filled the whole struct.
     let info = unsafe { info.assume_init() };
+    // An exited process its parent has not reaped yet is still listed, as a zombie.
+    if info.pbi_status == ZOMBIE_PROCESS_STATUS {
+        return None;
+    }
     let millis = info.pbi_start_tvsec * 1000 + info.pbi_start_tvusec / 1000;
     (millis > 0).then_some(millis)
 }
@@ -646,21 +675,25 @@ pub(crate) fn confirms_no_windows(id: &AppInstanceId) -> bool {
 /// minimized (⌘M). Its ordered-out surface then proves it left the layout,
 /// unlike a snapshot that merely omitted it.
 pub(crate) fn confirms_set_aside(window: &PhysicalWindowId) -> bool {
-    running_application(&window.app).is_some_and(|application| {
-        application.isHidden() || apply::cached_window_is_minimized(window)
-    })
+    match running_application(&window.app) {
+        Some(application) => application.isHidden() || apply::cached_window_is_minimized(window),
+        // During a `LaunchServices` gap (#1014) the hidden flag is unknown; minimized is not.
+        None => {
+            kernel_incarnation_matches(&window.app) && apply::cached_window_is_minimized(window)
+        }
+    }
 }
 
 /// The window is in macOS native fullscreen, on its own Space. Observation
 /// skips such a window, so its tile leaves the layout until it exits (#740).
 pub(crate) fn confirms_native_fullscreen(window: &PhysicalWindowId) -> bool {
-    running_application(&window.app).is_some() && apply::cached_window_is_fullscreen(window)
+    process_incarnation_matches(&window.app) && apply::cached_window_is_fullscreen(window)
 }
 
 /// True when `app` is running and has any window in macOS native fullscreen, either
 /// observed during the latest snapshot (covering uncached HTML5 video fullscreen windows,
 /// #1000) or via a cached handle.
 pub(crate) fn confirms_app_native_fullscreen(app: &AppInstanceId) -> bool {
-    running_application(app).is_some()
+    process_incarnation_matches(app)
         && (observe::app_observed_native_fullscreen(app) || apply::cached_app_has_fullscreen(app))
 }

@@ -15,7 +15,8 @@ use super::{
         is_file_panel_identifier, is_ignored, needs_zoom_button,
     },
     events::running_application_instances,
-    frontmost_application, is_process_incarnation_running, process_start_time, same_launch,
+    frontmost_application, is_process_incarnation_running, process_incarnation_matches,
+    process_start_time, same_launch,
 };
 
 /// Title bars measured on macOS 27.2 with `AXFullScreenButton`, `AXZoomButton`
@@ -38,6 +39,29 @@ fn launch_times_match_within_the_clock_tolerance() {
     assert!(!same_launch(0, 100));
     assert!(!same_launch(100, 0));
     assert!(same_launch(0, 0));
+}
+
+/// `LaunchServices` briefly reports no app as running whenever another app registers or exits
+/// (#1014). This test binary has no `LaunchServices` record, so it stands in for an app asked
+/// about during such a gap: only the kernel can still vouch for it.
+#[test]
+fn a_live_process_unknown_to_launch_services_is_still_running() {
+    let pid = std::process::id() as i32;
+    let started = process_start_time(pid).unwrap();
+    let running = |launched_at| {
+        let app = AppInstanceId { pid, launched_at };
+        let matches = process_incarnation_matches(&app);
+        assert_eq!(matches, is_process_incarnation_running(&app));
+        matches
+    };
+
+    assert!(running(started));
+    // `launchDate` is stamped when the launch is requested, before the process starts.
+    assert!(running(started - 1_400));
+    // A process that reused the pid started long after the recorded launch, never before it.
+    assert!(!running(started - 60_000));
+    assert!(!running(started + 1_000));
+    assert!(!running(0));
 }
 
 #[test]
