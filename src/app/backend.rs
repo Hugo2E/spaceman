@@ -59,6 +59,11 @@ pub(super) trait WorkspaceBackend {
     fn confirms_native_fullscreen(&mut self, _window: &crate::PhysicalWindowId) -> bool {
         false
     }
+    /// True only when any window of `app` (including a floating or uncached HTML5 video
+    /// fullscreen window) is in macOS native fullscreen (#1000).
+    fn confirms_app_native_fullscreen(&mut self, _app: &AppInstanceId) -> bool {
+        false
+    }
     fn apply_observed(
         &mut self,
         placements: &[crate::Placement],
@@ -337,6 +342,10 @@ impl WorkspaceBackend for MacWorkspaceBackend {
 
     fn confirms_native_fullscreen(&mut self, window: &crate::PhysicalWindowId) -> bool {
         macos::confirms_native_fullscreen(window)
+    }
+
+    fn confirms_app_native_fullscreen(&mut self, app: &AppInstanceId) -> bool {
+        macos::confirms_app_native_fullscreen(app)
     }
 
     fn is_process_running(&mut self, app: &AppInstanceId) -> bool {

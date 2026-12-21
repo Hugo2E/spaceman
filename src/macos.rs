@@ -195,6 +195,7 @@ fn snapshot_in_output_while(
         let screen_locked = is_screen_locked();
         let mut observed_pids = HashSet::new();
         let mut applications = Vec::new();
+        let mut fullscreen_apps = HashSet::new();
         for index in 0..running.count() {
             let application = running.objectAtIndex(index);
             let pid = application.processIdentifier();
@@ -211,6 +212,7 @@ fn snapshot_in_output_while(
                 windows,
                 output,
                 screen_locked,
+                &mut fullscreen_apps,
             ));
         }
         let mut extra_pids: Vec<_> = onscreen
@@ -226,13 +228,20 @@ fn snapshot_in_output_while(
             if let Some(application) =
                 NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
                 && let Some(windows) = onscreen.get(&pid)
-                && let Some(observed) =
-                    observe_application(&application, pid, windows, output, screen_locked)
+                && let Some(observed) = observe_application(
+                    &application,
+                    pid,
+                    windows,
+                    output,
+                    screen_locked,
+                    &mut fullscreen_apps,
+                )
             {
                 applications.push(observed);
             }
         }
 
+        observe::set_observed_fullscreen_apps(fullscreen_apps);
         Ok((
             NativeObservation {
                 cycle,
@@ -646,4 +655,12 @@ pub(crate) fn confirms_set_aside(window: &PhysicalWindowId) -> bool {
 /// skips such a window, so its tile leaves the layout until it exits (#740).
 pub(crate) fn confirms_native_fullscreen(window: &PhysicalWindowId) -> bool {
     running_application(&window.app).is_some() && apply::cached_window_is_fullscreen(window)
+}
+
+/// True when `app` is running and has any window in macOS native fullscreen, either
+/// observed during the latest snapshot (covering uncached HTML5 video fullscreen windows,
+/// #1000) or via a cached handle.
+pub(crate) fn confirms_app_native_fullscreen(app: &AppInstanceId) -> bool {
+    running_application(app).is_some()
+        && (observe::app_observed_native_fullscreen(app) || apply::cached_app_has_fullscreen(app))
 }

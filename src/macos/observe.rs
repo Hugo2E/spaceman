@@ -2,6 +2,7 @@
 //! normal-level (`kCGNormalWindowLevel`) `AXWindow` as tiled, floating, or ignored.
 
 use std::{
+    cell::RefCell,
     collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex},
 };
@@ -31,7 +32,25 @@ use super::{
 
 pub(super) enum WindowObservation {
     Observed(ObservedWindow),
+    /// Ignored because the window reports `AXFullScreen = true`.
+    FullScreen,
     Ignored,
+}
+
+thread_local! {
+    /// Apps that exposed at least one `AXFullScreen = true` window in the most recent
+    /// completed snapshot on this thread (including uncached HTML5 video fullscreen windows,
+    /// #1000). Replaced atomically per completed snapshot so cancelled reads keep prior state.
+    static OBSERVED_FULLSCREEN_APPS: RefCell<HashSet<crate::AppInstanceId>> =
+        RefCell::new(HashSet::new());
+}
+
+pub(super) fn set_observed_fullscreen_apps(apps: HashSet<crate::AppInstanceId>) {
+    OBSERVED_FULLSCREEN_APPS.with(|slot| *slot.borrow_mut() = apps);
+}
+
+pub(super) fn app_observed_native_fullscreen(app: &crate::AppInstanceId) -> bool {
+    OBSERVED_FULLSCREEN_APPS.with(|slot| slot.borrow().contains(app))
 }
 
 const MAX_LOGGED_OBSERVE_DIAGNOSTICS: usize = 256;
@@ -246,6 +265,7 @@ pub(super) fn observe_application(
     onscreen: &HashMap<CGWindowID, i64>,
     output: Rect,
     screen_locked: bool,
+    fullscreen_apps: &mut HashSet<crate::AppInstanceId>,
 ) -> Option<AppObservation> {
     if pid <= 0
         || pid == std::process::id() as i32
@@ -299,6 +319,7 @@ pub(super) fn observe_application(
     let mut current_windows = HashSet::new();
     let mut skipped_without_wid = 0usize;
     let mut matched_onscreen_layer0 = false;
+    let mut saw_fullscreen = false;
     let elements = focused_element
         .as_deref()
         .into_iter()
@@ -327,6 +348,9 @@ pub(super) fn observe_application(
             Ok(WindowObservation::Observed(observation)) => {
                 cache_managed_window(&observation.id, window);
                 observed.push(observation);
+            }
+            Ok(WindowObservation::FullScreen) => {
+                saw_fullscreen = true;
             }
             Ok(WindowObservation::Ignored) => {}
             Err(error) => {
@@ -360,6 +384,9 @@ pub(super) fn observe_application(
         return Some(AppObservation::Unavailable { app: id, error });
     }
 
+    if saw_fullscreen {
+        fullscreen_apps.insert(id.clone());
+    }
     Some(AppObservation::Complete {
         app: ObservedApplication { id, bundle_id },
         focused,
@@ -440,11 +467,14 @@ pub(super) fn observe_window(
     if attributes
         .optional_bool(WindowAttribute::Minimized)
         .map_err(|error| format!("AXMinimized: {error:?}"))?
-        || attributes
-            .optional_bool(WindowAttribute::FullScreen)
-            .map_err(|error| format!("AXFullScreen: {error:?}"))?
     {
         return Ok(WindowObservation::Ignored);
+    }
+    if attributes
+        .optional_bool(WindowAttribute::FullScreen)
+        .map_err(|error| format!("AXFullScreen: {error:?}"))?
+    {
+        return Ok(WindowObservation::FullScreen);
     }
     let frame = match frame_before_settable(attributes.frame_result()) {
         Ok(frame) => frame,

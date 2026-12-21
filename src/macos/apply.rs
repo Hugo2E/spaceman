@@ -720,6 +720,19 @@ pub(super) fn cached_window_is_fullscreen(id: &PhysicalWindowId) -> bool {
     cached_window_flag(id, "AXFullScreen")
 }
 
+/// Whether any cached window of `app` is in macOS native fullscreen (`AXFullScreen`).
+pub(super) fn cached_app_has_fullscreen(app: &AppInstanceId) -> bool {
+    let ids: Vec<PhysicalWindowId> = MANAGED_WINDOWS.with(|windows| {
+        windows
+            .borrow()
+            .keys()
+            .filter(|window| &window.app == app)
+            .cloned()
+            .collect()
+    });
+    ids.iter().any(cached_window_is_fullscreen)
+}
+
 fn cached_window_flag(id: &PhysicalWindowId, attribute: &'static str) -> bool {
     let Some(window) = MANAGED_WINDOWS.with(|windows| windows.borrow().get(id).cloned()) else {
         return false;

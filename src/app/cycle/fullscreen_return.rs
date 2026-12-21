@@ -171,8 +171,19 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         // desktop its fullscreen window moved off, go back with it too (#955).
         // A minimized or hidden one is not part of that move: it keeps
         // returning wherever it is shown again.
-        let fullscreen_apps: HashSet<AppInstanceId> =
+        let mut fullscreen_apps: HashSet<AppInstanceId> =
             fullscreen.iter().map(|window| window.app.clone()).collect();
+        // Also remember tiles of an app whose fullscreen window is not a tile on this
+        // workspace (for example Safari's HTML5 video fullscreen, which puts a separate
+        // window into native fullscreen while the browser tile stays on its desktop, #1000).
+        let mut checked_apps = fullscreen_apps.clone();
+        for (_, window) in &missing {
+            if checked_apps.insert(window.app.clone())
+                && self.backend.confirms_app_native_fullscreen(&window.app)
+            {
+                fullscreen_apps.insert(window.app.clone());
+            }
+        }
         let missing: Vec<_> = missing
             .into_iter()
             .filter(|(_, window)| {

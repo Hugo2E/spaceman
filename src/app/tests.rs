@@ -336,6 +336,12 @@ impl WorkspaceBackend for FakeBackend {
         self.native_fullscreen.contains(window)
     }
 
+    fn confirms_app_native_fullscreen(&mut self, app: &AppInstanceId) -> bool {
+        self.native_fullscreen
+            .iter()
+            .any(|window| &window.app == app)
+    }
+
     fn modal_window_candidates(&mut self) -> Option<Vec<macos::ModalWindowCandidate>> {
         Some(
             self.frames
