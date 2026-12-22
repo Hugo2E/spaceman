@@ -26,7 +26,7 @@ const SLIDER_MAX: i32 = 32;
 const WIDTHS: [i32; 3] = [1440, 1680, 1920];
 /// Single-window heights offered besides Off: the 16:10 counterparts of [`WIDTHS`].
 const HEIGHTS: [i32; 3] = [900, 1050, 1200];
-const LAYOUT_MODES: [(&str, LayoutMode, &str); 2] = [
+const LAYOUT_MODES: [(&str, LayoutMode, &str); 3] = [
     (
         "Dwindle",
         LayoutMode::Dwindle,
@@ -36,6 +36,11 @@ const LAYOUT_MODES: [(&str, LayoutMode, &str); 2] = [
         "Columns",
         LayoutMode::Columns,
         "Places windows side by side",
+    ),
+    (
+        "Grid",
+        LayoutMode::Grid,
+        "Keeps windows in equal-sized cells",
     ),
 ];
 
@@ -148,7 +153,7 @@ pub fn pane(ui: &Ui, p: Paint) -> El {
         vec![controls::setting_row(
             p,
             "new-windows",
-            "New windows",
+            "Tiling mode",
             Some((LAYOUT_MODES[mode_index].2.to_owned(), p.muted())),
             SegmentedControl::new(
                 &LAYOUT_MODES.map(|(label, _, _)| label.to_owned()),
@@ -445,9 +450,10 @@ mod tests {
     }
 
     #[test]
-    fn layout_mode_picker_maps_dwindle_and_columns_and_round_trips_config() {
+    fn layout_mode_picker_maps_all_modes_and_round_trips_config() {
         assert_eq!(layout_mode_index(LayoutMode::Dwindle), 0);
         assert_eq!(layout_mode_index(LayoutMode::Columns), 1);
+        assert_eq!(layout_mode_index(LayoutMode::Grid), 2);
 
         let mut doc = crate::rules::Doc::parse("# Keep me.\nversion = 1\n");
         assert_eq!(doc.layout(), LayoutMode::Dwindle);
@@ -460,6 +466,15 @@ mod tests {
         assert_eq!(
             spaceman::config::Config::parse(&columns).unwrap().layout(),
             LayoutMode::Columns
+        );
+
+        doc.set_layout(LayoutMode::Grid);
+        assert_eq!(doc.layout(), LayoutMode::Grid);
+        assert_eq!(
+            spaceman::config::Config::parse(&doc.source())
+                .unwrap()
+                .layout(),
+            LayoutMode::Grid
         );
 
         doc.set_layout(LayoutMode::Dwindle);

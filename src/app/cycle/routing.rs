@@ -175,6 +175,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                     .and_then(|window| engine.slot_for_window(&window))
             }),
             crate::config::LayoutMode::Columns => engine.insertion_focus(),
+            crate::config::LayoutMode::Grid => None,
         }
     }
 

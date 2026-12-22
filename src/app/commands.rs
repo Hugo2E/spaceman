@@ -195,7 +195,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             }
             return self.relayout_persist(workspace, &outputs, cancelled);
         }
-        if windows.len() >= 2
+        if self.config.layout() != crate::config::LayoutMode::Grid
+            && windows.len() >= 2
             && perpendicular
             && self
                 .workspaces
@@ -405,7 +406,13 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
     ) -> Result<CycleStatus, WorkerError> {
-        let (_, workspace) = self.focused_owner_workspace(&outputs, cancelled)?;
+        let (window, workspace) = self.focused_owner_workspace(&outputs, cancelled)?;
+        if self.config.layout() == crate::config::LayoutMode::Grid {
+            if self.workspaces.deck(workspace).is_monocle() {
+                return self.toggle_fullscreen_with(window, workspace, outputs, cancelled);
+            }
+            return Ok(self.status(0, &outputs));
+        }
         if self.workspaces.deck(workspace).is_monocle() {
             self.workspaces
                 .set_deck(workspace, crate::workspace::DeckMode::Split);

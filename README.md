@@ -91,8 +91,10 @@ macOS's "Swipe between full-screen applications" to the other finger count or of
 fire together.
 
 By default, workspaces `1`–`5` live on the main display and `6`–`10` on the secondary display (or
-set `per_display_workspaces = true` for independent `1`–`10` per display). New windows split in
-Dwindle or Columns order, small utilities such as Calculator and Stickies float automatically, and
+set `per_display_workspaces = true` for independent `1`–`10` per display). Under Settings › Layout ›
+Tiling mode, choose Dwindle, Columns, or **Grid**. Grid reflows all tiled windows into equal cells as
+windows open and close, leaving unused cells empty. Small utilities such as Calculator and Stickies
+float automatically, and
 a non-activating Workspace HUD capsule shows workspace switches on each display (`Icons` or
 `Layouts`, bottom or top edge).
 

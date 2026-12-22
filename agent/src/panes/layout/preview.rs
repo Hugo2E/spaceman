@@ -35,12 +35,12 @@ const WINDOW_RADIUS: f32 = 3.5;
 const LIGHT: f32 = 3.5;
 const SETTLE: Spring = Spring::new(0.22, 0.0);
 
-/// Three tiles as the engine places them for `layout`: left half + two stacked on the right
-/// for Dwindle, or three equal columns for Columns.
+/// Three tiles as the engine places them for `layout` (the Grid leaves one empty cell).
 pub(super) fn three_tiles(layout: LayoutMode, spacing: Spacing, display: Rect) -> Vec<Rect> {
     let usable = spacing.usable(display);
     let canvas = spacing.canvas(usable);
     let cells = match layout {
+        LayoutMode::Grid => spaceman::geometry::grid_cells(canvas, 3).collect(),
         LayoutMode::Dwindle => {
             let half = canvas.width / 2;
             vec![

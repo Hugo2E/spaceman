@@ -6,6 +6,57 @@ use super::{Child, LayoutTree, Node, extent, sizing::required_extent};
 use crate::{Axis, Rect, SlotId};
 
 impl LayoutTree {
+    /// A temporary row-based split tree for when no equal grid can meet the
+    /// known minimums. Use all the remaining width in the last row.
+    pub(crate) fn compact_rows(
+        slots: &[SlotId],
+        columns: usize,
+        output: Rect,
+        minimums: &HashMap<SlotId, (i32, i32)>,
+    ) -> Self {
+        let child = |row: &[SlotId]| Child {
+            weight: 1,
+            node: Self::flat(Axis::Horizontal, row.iter().copied()).root,
+        };
+        let mut children = Vec::new();
+        let mut start = 0;
+        let mut width = 0_i64;
+        for (index, id) in slots.iter().enumerate() {
+            let floor = minimums
+                .get(id)
+                .map_or(0, |&(w, _)| w)
+                .max(super::MIN_TILE_EXTENT);
+            let floor = i64::from(floor);
+            if index > start
+                && (index - start == columns || width + floor > i64::from(output.width))
+            {
+                children.push(child(&slots[start..index]));
+                start = index;
+                width = 0;
+            }
+            width += floor;
+        }
+        if start < slots.len() {
+            children.push(child(&slots[start..]));
+        }
+        Self {
+            root: Node::Split {
+                axis: Axis::Vertical,
+                auto_axis: false,
+                children,
+            },
+        }
+    }
+
+    pub(crate) fn accommodates(
+        &self,
+        output: Rect,
+        minimums: &HashMap<SlotId, (i32, i32)>,
+    ) -> bool {
+        required_extent(&self.root, Axis::Horizontal, minimums) <= output.width
+            && required_extent(&self.root, Axis::Vertical, minimums) <= output.height
+    }
+
     pub(crate) fn fitted(
         &self,
         output: Rect,

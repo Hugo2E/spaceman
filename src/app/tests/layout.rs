@@ -488,3 +488,86 @@ fn reorder_moves_to_an_empty_workspace_on_the_adjacent_display() {
         Some(WorkspaceId::SIX)
     );
 }
+
+#[test]
+fn changing_to_grid_reflows_existing_tiles_and_restores_split_geometry_on_exit() {
+    let windows: Vec<_> = (10..15).map(window).collect();
+    let mut backend = FakeBackend::default();
+    for (index, window) in windows.iter().enumerate() {
+        backend
+            .frames
+            .insert(window.clone(), frame(index as i32 * 50));
+    }
+    let mut rt = runtime(backend);
+    let workspace = WorkspaceId::ONE;
+    for window in &windows {
+        bind(&mut rt, workspace, window);
+    }
+    let outputs = outputs();
+    let output = output_for(&rt.workspaces, workspace, &outputs);
+    let cancelled = AtomicBool::new(false);
+    let split = rt.workspaces.engine(workspace).layout().clone();
+    let original = rt
+        .workspaces
+        .engine(workspace)
+        .placements(&rt.layout_settings(output));
+    rt.replace_config(Config::parse("version = 1\n[settings]\nlayout = \"grid\"\n").unwrap());
+    rt.layout_workspace(workspace, output, &cancelled);
+
+    let settings = rt.layout_settings(output);
+    let frames: Vec<_> = windows.iter().map(|w| rt.backend.frames[w]).collect();
+    assert_eq!(
+        frames,
+        crate::geometry::grid_cells(settings.canvas(), 5).collect::<Vec<_>>()
+    );
+    assert_ne!(frames[0].y, frames[4].y);
+    assert_eq!(rt.workspaces.engine(workspace).layout(), &split);
+
+    rt.replace_config(Config::default());
+    rt.layout_workspace(workspace, output, &cancelled);
+    for placement in original {
+        assert_eq!(
+            rt.backend.frames[&placement.window.unwrap()],
+            placement.frame
+        );
+    }
+}
+
+#[test]
+fn grid_tile_drops_win_at_display_edges_and_are_not_reinterpreted_after_reload() {
+    let (left, right) = (window(10), window(20));
+    let mut backend = FakeBackend::default();
+    backend.frames.insert(left.clone(), frame(50));
+    backend.frames.insert(right.clone(), frame(550));
+    let mut rt = runtime(backend);
+    let workspace = WorkspaceId::ONE;
+    for window in [&left, &right] {
+        bind(&mut rt, workspace, window);
+    }
+    let grid = Config::parse("version = 1\n[settings]\nlayout = \"grid\"\n").unwrap();
+    rt.replace_config(grid.clone());
+    let outputs = outputs();
+    let output = output_for(&rt.workspaces, workspace, &outputs);
+    let cancelled = AtomicBool::new(false);
+    let left_edge = (8, 150);
+    rt.layout_workspace(workspace, output, &cancelled);
+
+    rt.drop_window(right.clone(), left_edge, true, outputs.clone(), &cancelled)
+        .unwrap();
+    rt.replace_config(Config::default());
+    rt.drop_window(right.clone(), left_edge, false, outputs.clone(), &cancelled)
+        .unwrap();
+    assert_eq!(
+        rt.workspaces.engine(workspace).bound_windows(),
+        [left.clone(), right.clone()]
+    );
+
+    rt.replace_config(grid);
+    rt.layout_workspace(workspace, output, &cancelled);
+    rt.drop_window(right.clone(), left_edge, false, outputs, &cancelled)
+        .unwrap();
+    assert_eq!(
+        rt.workspaces.engine(workspace).bound_windows(),
+        [right, left]
+    );
+}

@@ -1,3 +1,7 @@
+mod grid;
+
+pub(crate) use grid::Grid;
+pub use grid::grid_cells;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

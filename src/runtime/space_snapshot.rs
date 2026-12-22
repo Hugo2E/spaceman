@@ -163,7 +163,7 @@ impl Engine {
         debug_assert!(self.model.validate().is_ok());
         debug_assert!(self.layout.validate(&self.model.workspace.slots).is_ok());
 
-        let placements = placements_for(self.display_layout(), &self.model, settings);
+        let placements = self.placements(settings);
         let result = Reconciliation {
             model: self.model.clone(),
             placements,

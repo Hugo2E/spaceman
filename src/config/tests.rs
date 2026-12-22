@@ -391,7 +391,7 @@ fn parses_layout_with_dwindle_default() {
             .layout(),
         LayoutMode::Dwindle
     );
-    for mode in [LayoutMode::Dwindle, LayoutMode::Columns] {
+    for mode in [LayoutMode::Dwindle, LayoutMode::Columns, LayoutMode::Grid] {
         let source = format!("version = 1\n[settings]\nlayout = {:?}\n", mode.as_str());
         assert_eq!(Config::parse(&source).unwrap().layout(), mode);
         assert_eq!(LayoutMode::parse(mode.as_str()), Some(mode));

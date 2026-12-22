@@ -460,6 +460,7 @@ fn outward_move_from_temporarily_stacked_pair_crosses_displays() {
                 }
                 let config = match mode {
                     crate::config::LayoutMode::Dwindle => Config::default(),
+                    crate::config::LayoutMode::Grid => unreachable!("grid is not a split layout"),
                     crate::config::LayoutMode::Columns => {
                         Config::parse("version = 1\n[settings]\nlayout = \"columns\"\n").unwrap()
                     }

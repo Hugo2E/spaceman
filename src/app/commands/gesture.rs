@@ -91,6 +91,30 @@ pub(in crate::app) enum OverlayKind {
 }
 
 impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
+    /// A preview from Grid cannot be reinterpreted as a split edit (or vice
+    /// versa) on release. Keep its ownership so both workspaces are restored.
+    pub(in crate::app) fn invalidate_drag_target_on_mode_change(
+        &mut self,
+        mode: crate::config::LayoutMode,
+    ) -> bool {
+        let changed = self.config.layout().is_grid() != mode.is_grid();
+        if changed
+            && let Some(GestureOverlay {
+                kind:
+                    OverlayKind::Drag {
+                        shown: Some((_, target)),
+                        drop_outline,
+                        ..
+                    },
+                ..
+            }) = &mut self.gesture
+        {
+            *target = DropTarget::None;
+            *drop_outline = None;
+        }
+        changed
+    }
+
     /// End a gesture that will get no mouse-up commit: write the workspace's
     /// saved layout back over its previewed siblings. With the button still
     /// held (pause mid-drag) the dragged window is left to the user.
@@ -308,9 +332,11 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         }
         let output = output_for(&self.workspaces, workspace, &outputs);
         let settings = self.layout_settings(output);
-        if self.workspaces.deck(workspace).is_monocle() {
-            // Fullscreen Layout has no split to resize: the tile keeps its
-            // display-sized frame once the button is released.
+        if self.workspaces.deck(workspace).is_monocle()
+            || settings.layout == crate::config::LayoutMode::Grid
+        {
+            // These modes have no editable seam. Restore the assigned frame
+            // once the button is released.
             let prev_failed = self.take_and_restore_superseded_gesture(
                 (!preview).then_some(workspace),
                 preview,

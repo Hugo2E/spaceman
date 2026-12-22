@@ -194,7 +194,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 .and_then(|window| self.bundle_id(&window.app))
                 .map(str::to_owned),
         };
-        let mut placements = engine.preview_placements(preview).into_iter();
+        let mut placements = engine
+            .preview_placements(preview, self.config.layout())
+            .into_iter();
         let mut tiles: Vec<UiHudTile> = placements
             .by_ref()
             .take(HUD_MAX_TILES)

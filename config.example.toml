@@ -10,8 +10,8 @@ version = 1
 hud = true
 hud_style = "icons"
 hud_position = "bottom"
-# How new windows split the workspace: "dwindle" (default, binary space partition along each
-# tile's longer side) or "columns" (side-by-side siblings).
+# Tiling mode: "dwindle" (default, split along each tile's longer side),
+# "columns" (side-by-side siblings), or "grid" (reflow all tiled windows into equal cells).
 layout = "dwindle"
 update_channel = "stable"
 # Whether explicit keyboard/ctl focus actions move the mouse pointer: "off" (default) leaves

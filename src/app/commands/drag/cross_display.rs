@@ -22,7 +22,14 @@ pub(in crate::app) fn apply_cross_display_drop(
     engine: &mut crate::Engine,
     window: &crate::PhysicalWindowId,
     drop: &CrossDisplayDrop,
+    mode: crate::config::LayoutMode,
 ) {
+    if mode == crate::config::LayoutMode::Grid {
+        if let CrossDisplayDrop::Tile { target, .. } = drop {
+            engine.swap_windows(window, target);
+        }
+        return;
+    }
     match drop {
         CrossDisplayDrop::DisplayEdge(direction) => {
             let _: bool = engine.dock_window_at_edge(window, *direction);
@@ -52,8 +59,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         }
         let target_output = output_for(&self.workspaces, target, outputs);
         let target_usable = self.layout_settings(target_output).usable();
-        if let Some(direction) =
-            display_edge_or_row_drop(point, target_output, target_usable, bounds, outputs)
+        if !self.config.layout().is_grid()
+            && let Some(direction) =
+                display_edge_or_row_drop(point, target_output, target_usable, bounds, outputs)
         {
             return CrossDisplayDrop::DisplayEdge(direction);
         }
@@ -127,7 +135,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let mode = self.config.layout();
         let anchor = match mode {
             crate::config::LayoutMode::Dwindle => self.workspaces.last_focused_tile(target),
-            crate::config::LayoutMode::Columns => None,
+            crate::config::LayoutMode::Columns | crate::config::LayoutMode::Grid => None,
         };
         let mut target_engine = self.workspaces.engine(target).clone();
         let slot_id = crate::SlotId(target_engine.model().next_slot_id);
@@ -137,7 +145,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             target_settings.canvas(),
             anchor,
         );
-        apply_cross_display_drop(&mut target_engine, window, drop);
+        apply_cross_display_drop(&mut target_engine, window, drop, mode);
         target_engine.fit_minimums(&target_settings, &self.minimum_sizes);
         let placements = target_engine.placements(&target_settings);
         let frame = placements

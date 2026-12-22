@@ -42,7 +42,7 @@ version = 1
 hud = true                            # default: true; non-activating Workspace HUD
 hud_style = "icons"                   # default: "icons"; or "layouts"
 hud_position = "bottom"               # default: "bottom"; or "top"
-layout = "dwindle"                    # default: "dwindle"; or "columns"
+layout = "dwindle"                    # default: "dwindle"; or "columns" or "grid"
 update_channel = "stable"             # default: "stable"; or "dev" (every merge to dev)
 mouse_follows_focus = "off"           # default: "off"; or "display", "window"
 trackpad_swipe = true                 # default: true; horizontal swipe switches workspaces
@@ -186,8 +186,9 @@ again, and desktop Macs without a built-in display never auto-pause.
 
 ## New-Window Layout
 
-`settings.layout` (Settings › Layout › `New windows`) chooses how newly opened windows split the
-workspace and applies immediately to future windows without rearranging existing layouts:
+`settings.layout` (Settings › Layout › `Tiling mode`) selects how tiled windows are arranged.
+Dwindle and Columns affect future insertions without rearranging existing splits. Grid applies
+immediately to tiled windows already on the workspace:
 
 - `"dwindle"` (default): binary space partition. The first window fills the display, and each new
   window splits the focused (or most recently added) tile along its longer side. When a tile closes,
@@ -195,8 +196,12 @@ workspace and applies immediately to future windows without rearranging existing
   their new longer side while preserving order and weights; splits set manually (`Option+/`, pointer
   drops, or perpendicular moves) keep their axis across closes and restarts.
 - `"columns"`: each new window joins the focused tile's split as an equal sibling.
+- `"grid"`: tiles reflow into equal-width, equal-height cells as windows open, close or move.
+  Four windows form a 2×2 grid; five form a 3×2 grid with one empty cell. Grid can change shape to
+  meet app minimum sizes; if no equal grid can fit, sizing is best effort. Switching back to a
+  split mode restores the split geometry. Enable it from Terminal with `spaceman config set layout grid`.
 
-`settings.float_new_windows` (default `false`, TOML/CLI: `spaceman config set float_new_windows true`) opens unrecognized new windows floating at their native size without resizing existing tiles. Precedence is explicit `[[rules]]` first, then saved workspace/relaunch placement, then `float_new_windows`. Already-tiled windows, native-tab switches, and windows returning from native fullscreen stay tiled; press `Option+Shift+Space` to tile any floating window into the chosen `layout` (`dwindle` or `columns`).
+`settings.float_new_windows` (default `false`, TOML/CLI: `spaceman config set float_new_windows true`) opens unrecognized new windows floating at their native size without resizing existing tiles. Precedence is explicit `[[rules]]` first, then saved workspace/relaunch placement, then `float_new_windows`. Already-tiled windows, native-tab switches, and windows returning from native fullscreen stay tiled; press `Option+Shift+Space` to tile any floating window into the chosen `layout` (`dwindle`, `columns`, or `grid`).
 
 ## Gaps, Screen Edges, and Single-Window Width
 

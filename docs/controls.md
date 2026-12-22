@@ -79,7 +79,12 @@ switches, native-tab selections, minimize/hide, and restarts until the window cl
 float so its center lands on another display hands it to that display's visible workspace at the
 dropped frame.
 
-**Reflow, sizing, and pointer drags:** Minimizing (`⌘M`) or hiding (`⌘H`) reflows siblings
+**Grid:** Switch to Grid in Settings › Layout › Tiling mode. Drag one tile onto another or use
+`Option+Shift+H/J/K/L` to swap neighbors. Grid has no manually resizable seams: resize, balance,
+edge docking, and split-axis rotation do not change the arrangement. `Option+/` still exits
+Fullscreen Layout back to the grid.
+
+**Reflow, sizing, and pointer drags in split layouts:** Minimizing (`⌘M`) or hiding (`⌘H`) reflows siblings
 immediately (macOS native fullscreen retires the slot after 2 s; on exit the window returns to the
 workspace it left, even if another workspace is showing by then, and to its previous split position
 beside the same neighbors), and

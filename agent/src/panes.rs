@@ -234,6 +234,10 @@ pub(crate) const SCENES: &[Scene] = &[
         }
     }),
     ("layout", |ui| reset_fixture(ui, Pane::Layout)),
+    ("layout-grid", |ui| {
+        reset_fixture(ui, Pane::Layout);
+        ui.edit(|doc| doc.set_layout(spaceman::config::LayoutMode::Grid));
+    }),
     // Gaps, uneven edges for a custom bar, and a width cap that brings in the ultrawide.
     ("layout-spaced", |ui| {
         reset_fixture(ui, Pane::Layout);

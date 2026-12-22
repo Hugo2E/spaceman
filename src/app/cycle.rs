@@ -638,6 +638,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let workspaces = &self.workspaces;
         self.minimum_sizes
             .retain(|window, _| workspaces.workspace_of(window).is_some());
+        settings.use_exact_grid_frames();
         let observed_frames = live::observed_frames(&scoped_observation);
         let engine = self.workspaces.engine_mut(workspace);
         engine.fit_minimums(&settings, &self.minimum_sizes);

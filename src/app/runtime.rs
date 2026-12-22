@@ -129,10 +129,10 @@ impl WorkspaceRuntime<MacWorkspaceBackend> {
 }
 
 impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
-    /// Rules apply to windows from now on; named workspaces and display assignments update.
-    /// New named workspaces get their hotkeys at the next restart.
+    /// Reload rules and assignments; shortcuts for newly named workspaces wait until restart.
     pub(super) fn replace_config(&mut self, config: Config) {
-        if config.spacing() != self.config.spacing() {
+        let grid_changed = self.invalidate_drag_target_on_mode_change(config.layout());
+        if config.spacing() != self.config.spacing() || grid_changed {
             self.exact_spacing_workspaces
                 .extend(WorkspaceId::all_slots());
         }
@@ -686,6 +686,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         cancelled: &AtomicBool,
     ) -> (LayoutStatus, Vec<macos::ApplyResult>) {
         let mut settings = self.layout_settings(output);
+        settings.use_exact_grid_frames();
         if dragged.is_none() && self.exact_spacing_workspaces.contains(&workspace) {
             settings.frame_tolerance = 0;
         }

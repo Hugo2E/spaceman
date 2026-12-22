@@ -1,4 +1,6 @@
 mod edits;
+mod view;
+use view::{DisplayFit, FittedLayout, placements_for};
 mod space_snapshot;
 pub(crate) use space_snapshot::EngineSpaceSnapshot;
 
@@ -47,13 +49,6 @@ pub struct Engine {
 pub(crate) struct LayoutSnapshot {
     layout: LayoutTree,
     fit: Option<DisplayFit>,
-}
-
-#[derive(Clone, Debug)]
-struct DisplayFit {
-    output: crate::Rect,
-    minimums: std::collections::HashMap<crate::SlotId, (i32, i32)>,
-    tree: Option<LayoutTree>,
 }
 
 impl Engine {
@@ -129,7 +124,11 @@ impl Engine {
                     })
                     .collect()
             };
-        let shown = self.fit.as_ref().and_then(|fit| fit.tree.as_ref());
+        let shown = self
+            .fit
+            .as_ref()
+            .and_then(|fit| fit.for_mode(settings.layout))
+            .and_then(FittedLayout::split);
         if self.layout.sync_shown_with_recalled(
             self.layout.root_axis(),
             &result.model.workspace.slots,
@@ -145,7 +144,12 @@ impl Engine {
                 .insertion_focus
                 .filter(|&id| result.model.slot(id).is_some());
         }
-        result.placements = placements_for(self.display_layout(), &result.model, settings);
+        result.placements = placements_for(
+            &self.layout,
+            &result.model,
+            settings,
+            self.fitted(settings.layout),
+        );
         self.evidence.record(observation, &result);
         self.model = result.model.clone();
         self.prune_focus_order();
@@ -173,7 +177,12 @@ impl Engine {
 
     #[must_use]
     pub fn placements(&self, settings: &Settings) -> Vec<Placement> {
-        placements_for(self.display_layout(), &self.model, settings)
+        placements_for(
+            &self.layout,
+            &self.model,
+            settings,
+            self.fitted(settings.layout),
+        )
     }
 
     /// Whether this workspace's reconciliation would bind the app's focused window to its
@@ -403,51 +412,6 @@ impl Engine {
         self.focus_order.iter().position(|&id| id == slot)
     }
 
-    fn display_layout(&self) -> &LayoutTree {
-        self.fit
-            .as_ref()
-            .and_then(|fit| fit.tree.as_ref())
-            .unwrap_or(&self.layout)
-    }
-
-    /// Re-evaluate even without a new refusal: a removed sibling or a larger
-    /// display can make the original split usable again.
-    fn slot_minimums(
-        &self,
-        settings: &Settings,
-        minimums: &std::collections::HashMap<PhysicalWindowId, (i32, i32)>,
-    ) -> std::collections::HashMap<crate::SlotId, (i32, i32)> {
-        if minimums.is_empty() {
-            return std::collections::HashMap::new();
-        }
-        // Every cell gives one whole gap to the space around its window.
-        let gap = settings.spacing.inner;
-        self.model
-            .workspace
-            .slots
-            .iter()
-            .filter_map(|slot| {
-                let (width, height) = *minimums.get(slot.bound_window()?)?;
-                Some((slot.id, (width + gap, height + gap)))
-            })
-            .collect()
-    }
-
-    /// Compute placements for a candidate layout tree (including any temporary
-    /// minimum-size fit) without mutating the committed workspace layout.
-    pub(crate) fn placements_for_tree(
-        &self,
-        layout: &LayoutTree,
-        settings: &Settings,
-        minimums: &std::collections::HashMap<PhysicalWindowId, (i32, i32)>,
-    ) -> Vec<Placement> {
-        let slots = self.slot_minimums(settings, minimums);
-        let fitted = (!slots.is_empty())
-            .then(|| layout.fitted(settings.canvas(), &slots))
-            .flatten();
-        placements_for(fitted.as_ref().unwrap_or(layout), &self.model, settings)
-    }
-
     /// The requested layout and the fit on display, to make an edit again from the same start.
     pub(crate) fn layout_snapshot(&self) -> LayoutSnapshot {
         LayoutSnapshot {
@@ -469,56 +433,12 @@ impl Engine {
         self.commit_layout();
     }
 
-    pub(crate) fn fit_minimums(
-        &mut self,
-        settings: &Settings,
-        minimums: &std::collections::HashMap<PhysicalWindowId, (i32, i32)>,
-    ) -> bool {
-        let output = settings.canvas();
-        let slots = self.slot_minimums(settings, minimums);
-        if slots.is_empty() {
-            return self.fit.take().is_some_and(|fit| fit.tree.is_some());
-        }
-        if self
-            .fit
-            .as_ref()
-            .is_some_and(|fit| fit.output == output && fit.minimums == slots)
-        {
-            return false;
-        }
-        let tree = self.layout.fitted(output, &slots);
-        let changed = self.fit.as_ref().and_then(|fit| fit.tree.as_ref()) != tree.as_ref();
-        self.fit = Some(DisplayFit {
-            output,
-            minimums: slots,
-            tree,
-        });
-        changed
-    }
-
     pub(crate) fn layout(&self) -> &LayoutTree {
         &self.layout
     }
 
     pub(crate) fn root_axis(&self) -> crate::Axis {
         self.display_layout().root_axis()
-    }
-
-    /// Each tile's slot, window and frame in `output`, in layout order.
-    pub(crate) fn preview_placements(&self, output: crate::Rect) -> Vec<Placement> {
-        placements_for(
-            self.display_layout(),
-            &self.model,
-            &Settings::for_output(output),
-        )
-    }
-
-    pub(crate) fn preview(&self, output: crate::Rect) -> Vec<crate::Rect> {
-        self.display_layout()
-            .placements(output)
-            .into_iter()
-            .map(|(_, frame)| frame)
-            .collect()
     }
 
     pub(crate) fn restore_layout(&mut self, mut layout: LayoutTree) {
@@ -589,7 +509,11 @@ impl Engine {
         mode: LayoutMode,
         output: crate::Rect,
     ) {
-        let shown = self.fit.as_ref().and_then(|fit| fit.tree.as_ref());
+        let shown = self
+            .fit
+            .as_ref()
+            .and_then(|fit| fit.for_mode(mode))
+            .and_then(FittedLayout::split);
         self.layout.sync_shown(
             self.layout.root_axis(),
             &self.model.workspace.slots,
@@ -599,22 +523,6 @@ impl Engine {
             shown,
         );
     }
-}
-
-fn placements_for(layout: &LayoutTree, model: &Model, settings: &Settings) -> Vec<Placement> {
-    settings
-        .spacing
-        .place(settings.usable(), layout.placements(settings.canvas()))
-        .into_iter()
-        .filter_map(|(id, frame)| {
-            let slot = model.slot(id)?;
-            Some(Placement {
-                slot: id,
-                window: slot.bound_window().cloned(),
-                frame,
-            })
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -835,6 +743,122 @@ mod tests {
             assert!(engine.create_implicit_split(&windows[0], crate::Direction::Up));
             assert_eq!(engine.layout().root_axis(), crate::Axis::Vertical);
         }
+    }
+
+    #[test]
+    fn grid_reflows_after_insert_and_remove_with_odd_gaps() {
+        let mut engine = Engine::default();
+        let output = Rect {
+            width: 1203,
+            height: 803,
+            ..Rect::default()
+        };
+        let settings = Settings::for_output(output)
+            .with_layout(LayoutMode::Grid)
+            .spaced(crate::spacing::Spacing {
+                inner: 7,
+                ..crate::spacing::Spacing::NONE
+            });
+        for id in 1..=4 {
+            engine.insert_slot_with(slot(id), LayoutMode::Grid, settings.canvas(), None);
+        }
+        let before = engine.placements(&settings);
+        assert_eq!(
+            before[1].frame.x - before[0].frame.x - before[0].frame.width,
+            7
+        );
+        assert_eq!(before[2].frame.y - before[0].frame.height, 7);
+        let ticket = engine.begin_cycle();
+        let result = engine
+            .accept(ticket, &observation(ticket.cycle, 5), &settings)
+            .unwrap();
+        let after = result.placements;
+        assert_eq!(
+            after.iter().map(|p| p.slot.0).collect::<Vec<_>>(),
+            [1, 2, 3, 4, 5]
+        );
+        assert!(
+            after
+                .iter()
+                .all(|p| p.frame.size_approximately_equals(after[0].frame, 0))
+        );
+        assert_eq!(after[4].frame.x, after[1].frame.x);
+        let fifth = after[4].window.as_ref().unwrap();
+        assert!(
+            engine
+                .take_slot_with(fifth, LayoutMode::Grid, settings.canvas())
+                .is_some()
+        );
+        assert_eq!(engine.placements(&settings), before);
+        assert!(!engine.resize_focused_tile(
+            before[0].window.as_ref().unwrap(),
+            crate::ResizeDirection::Grow,
+            50,
+            &settings,
+            &WindowMinimums::new(),
+        ));
+    }
+
+    #[test]
+    fn grid_fit_uses_equal_cells_when_possible_and_never_changes_requested_layout() {
+        let mut engine = Engine::default();
+        let output = Rect {
+            width: 1200,
+            height: 800,
+            ..Rect::default()
+        };
+        let settings = Settings::for_output(output).with_layout(LayoutMode::Grid);
+        for id in 1..=4 {
+            engine.insert_slot(slot(id));
+        }
+        let requested = engine.layout().clone();
+        let first = engine.bound_windows()[0].clone();
+        let mut minimums = WindowMinimums::from([(first.clone(), (850, 150))]);
+        assert!(engine.fit_minimums(&settings, &minimums));
+        assert!(
+            engine
+                .placements(&settings)
+                .iter()
+                .all(|p| p.frame.width == 1200 && p.frame.height == 200)
+        );
+        minimums.insert(first, (850, 500));
+        assert!(engine.fit_minimums(&settings, &minimums));
+        let fallback = engine.placements(&settings);
+        assert_eq!(
+            (fallback[0].frame.width, fallback[0].frame.height),
+            (850, 500)
+        );
+        assert_eq!(engine.layout(), &requested);
+        assert!(engine.fit_minimums(&settings, &WindowMinimums::new()));
+        assert_eq!(engine.placements(&settings)[0].frame.width, 600);
+    }
+
+    #[test]
+    fn grid_fallback_breaks_a_row_before_its_minimum_width_would_overflow() {
+        let mut engine = Engine::default();
+        let output = Rect {
+            width: 1200,
+            height: 800,
+            ..Rect::default()
+        };
+        let settings = Settings::for_output(output).with_layout(LayoutMode::Grid);
+        for id in 1..=3 {
+            engine.insert_slot(slot(id));
+        }
+        let windows = engine.bound_windows();
+        let minimums = WindowMinimums::from([
+            (windows[0].clone(), (700, 300)),
+            (windows[1].clone(), (700, 300)),
+        ]);
+        assert!(engine.fit_minimums(&settings, &minimums));
+        let frames: Vec<_> = engine
+            .placements(&settings)
+            .into_iter()
+            .map(|p| p.frame)
+            .collect();
+        assert_eq!((frames[0].width, frames[0].height), (1200, 400));
+        assert_eq!((frames[1].width, frames[1].height), (700, 400));
+        assert_eq!((frames[2].x, frames[2].y), (700, 400));
     }
 
     fn observation(cycle: u64, window_id: u32) -> NativeObservation {

@@ -440,6 +440,17 @@ fn config_gets_sets_and_resets_layout() {
     assert_eq!(show["settings"]["layout"], "columns");
     assert_eq!(show["settings"]["hud_style"], "layouts");
 
+    let set_grid = temp.run(&["config", "set", "layout", "grid"]);
+    assert_eq!(set_grid.exit_code, 0, "{:?}", set_grid.stderr);
+    assert_eq!(
+        temp.run(&["config", "get", "layout"]).stdout.as_deref(),
+        Some("grid")
+    );
+    assert_eq!(
+        Config::parse(&temp.read()).unwrap().layout(),
+        spaceman::config::LayoutMode::Grid
+    );
+
     let reset = temp.run(&["config", "reset", "layout"]);
     assert_eq!(reset.exit_code, 0, "{:?}", reset.stderr);
     assert_eq!(reset.stdout.as_deref(), Some("reset layout = dwindle"));
@@ -468,7 +479,7 @@ fn config_gets_sets_and_resets_layout() {
     assert!(
         bad.stderr
             .unwrap()
-            .contains("expected 'dwindle' or 'columns'")
+            .contains("expected 'dwindle', 'columns', or 'grid'")
     );
 }
 

@@ -143,9 +143,14 @@ impl Engine {
     fn edit_shown(
         &mut self,
         slot: crate::SlotId,
+        mode: crate::config::LayoutMode,
         op: impl FnOnce(&mut LayoutTree, crate::SlotId) -> bool,
     ) -> bool {
-        let mut layout = self.display_layout().clone();
+        let mut layout = self
+            .fitted(mode)
+            .and_then(super::FittedLayout::split)
+            .unwrap_or(&self.layout)
+            .clone();
         if !op(&mut layout, slot) {
             return false;
         }
@@ -186,6 +191,9 @@ impl Engine {
         minimums: &WindowMinimums,
         op: impl FnOnce(&mut LayoutTree, crate::SlotId, Minimums<'_>) -> bool,
     ) -> bool {
+        if settings.layout == crate::config::LayoutMode::Grid {
+            return false;
+        }
         let Some(slot) = self.slot_for_window(window) else {
             return false;
         };
@@ -198,10 +206,14 @@ impl Engine {
         let Some(tree) = self
             .fit
             .as_mut()
-            .and_then(|fit| fit.tree.as_mut())
+            .filter(|fit| !fit.mode.is_grid())
+            .and_then(|fit| fit.layout.as_mut())
+            .and_then(super::FittedLayout::split_mut)
             .filter(|tree| tree.regroups(requested))
         else {
-            return self.edit_shown(slot, |layout, slot| op(layout, slot, floors));
+            return self.edit_shown(slot, settings.layout, |layout, slot| {
+                op(layout, slot, floors)
+            });
         };
         let mut edited = tree.clone();
         if !op(&mut edited, slot, floors) {

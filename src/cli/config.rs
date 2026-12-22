@@ -456,7 +456,7 @@ impl SettingValue {
                 .map(Self::Layout)
                 .ok_or_else(|| {
                     format!(
-                        "invalid value for layout: expected 'dwindle' or 'columns', got {raw_value:?}"
+                        "invalid value for layout: expected 'dwindle', 'columns', or 'grid', got {raw_value:?}"
                     )
                 }),
             SettingKey::UpdateChannel => UpdateChannel::parse(raw_value)

@@ -430,7 +430,7 @@ impl Workspaces {
         }
         let anchor = match mode {
             crate::config::LayoutMode::Dwindle => self.last_focused[target_index],
-            crate::config::LayoutMode::Columns => None,
+            crate::config::LayoutMode::Columns | crate::config::LayoutMode::Grid => None,
         };
         let (source_engine, target_engine) = if source_index < target_index {
             let (before, after) = self.engines.split_at_mut(target_index);

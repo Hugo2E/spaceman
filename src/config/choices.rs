@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// How newly opened tiled windows split the workspace: `settings.layout`.
+/// How tiled windows are arranged: `settings.layout`.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LayoutMode {
@@ -11,14 +11,22 @@ pub enum LayoutMode {
     Dwindle,
     /// Side-by-side columns: each new window joins the active tile's split as a sibling.
     Columns,
+    /// A workspace-wide grid of equal cells.
+    Grid,
 }
 
 impl LayoutMode {
+    #[must_use]
+    pub const fn is_grid(self) -> bool {
+        matches!(self, Self::Grid)
+    }
+
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Dwindle => "dwindle",
             Self::Columns => "columns",
+            Self::Grid => "grid",
         }
     }
 
@@ -27,6 +35,7 @@ impl LayoutMode {
         match value {
             "dwindle" => Some(Self::Dwindle),
             "columns" => Some(Self::Columns),
+            "grid" => Some(Self::Grid),
             _ => None,
         }
     }

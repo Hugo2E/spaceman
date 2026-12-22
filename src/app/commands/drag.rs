@@ -252,11 +252,12 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             }
             DropTarget::DisplayEdge(direction) => {
                 let mut candidate = pre_drag_layout.clone();
-                let changed = self
-                    .workspaces
-                    .engine(source)
-                    .slot_for_window(&window)
-                    .is_some_and(|slot| candidate.create_implicit_split(slot, direction));
+                let changed = source_settings.layout != crate::config::LayoutMode::Grid
+                    && self
+                        .workspaces
+                        .engine(source)
+                        .slot_for_window(&window)
+                        .is_some_and(|slot| candidate.create_implicit_split(slot, direction));
                 self.finish_local_drop(
                     source,
                     &window,
@@ -284,8 +285,12 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                     engine.slot_for_window(&tile_target),
                 ) {
                     (Some(moved), Some(target_slot)) => match direction {
-                        Some(direction) => candidate.move_relative(moved, target_slot, direction),
-                        None => candidate.swap(moved, target_slot),
+                        Some(direction)
+                            if source_settings.layout != crate::config::LayoutMode::Grid =>
+                        {
+                            candidate.move_relative(moved, target_slot, direction)
+                        }
+                        _ => candidate.swap(moved, target_slot),
                     },
                     _ => false,
                 };
@@ -575,7 +580,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         outputs: &macos::DisplayOutputs,
     ) -> DropTarget {
         let source_is_monocle = self.workspaces.deck(source).is_monocle();
+        let grid = self.config.layout().is_grid();
         if !source_is_monocle
+            && !grid
             && let Some(direction) =
                 display_edge_or_row_drop(point, source_output, usable, bounds, outputs)
         {

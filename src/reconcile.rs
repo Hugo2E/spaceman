@@ -64,7 +64,7 @@ pub struct Settings {
     /// Gaps, outer padding and the lone-window width cap applied to every tile.
     #[serde(default, skip_serializing_if = "crate::spacing::Spacing::is_none")]
     pub spacing: crate::spacing::Spacing,
-    /// How newly opened tiled windows split the workspace.
+    /// How tiled windows are arranged.
     #[serde(default, skip_serializing_if = "is_default_layout")]
     pub layout: crate::config::LayoutMode,
 }
@@ -94,6 +94,13 @@ impl Settings {
     #[must_use]
     pub const fn with_layout(self, layout: crate::config::LayoutMode) -> Self {
         Self { layout, ..self }
+    }
+
+    /// After reconciliation, enforce Grid's equal target sizes down to the point.
+    pub(crate) fn use_exact_grid_frames(&mut self) {
+        if self.layout.is_grid() {
+            self.frame_tolerance = 0;
+        }
     }
 
     /// The rect the layout partitions: the output less its outer padding.
@@ -620,11 +627,17 @@ fn insert_windows(model: &mut Model, windows: &[PhysicalWindowId], decisions: &m
     }
 }
 
-/// An even row of the slots: what a model alone, with no layout tree, places.
+/// An equal row or grid of slots: what a model alone, with no split tree, places.
 /// The engine replaces these with its own layout's placements.
 fn flat_placements(settings: &Settings, slots: &[Slot]) -> Vec<Placement> {
-    let cells = LayoutTree::flat(crate::Axis::Horizontal, slots.iter().map(|slot| slot.id))
-        .placements(settings.canvas());
+    let output = settings.canvas();
+    let ids = slots.iter().map(|slot| slot.id);
+    let cells = if settings.layout == crate::config::LayoutMode::Grid {
+        ids.zip(crate::geometry::grid_cells(output, slots.len()))
+            .collect()
+    } else {
+        LayoutTree::flat(crate::Axis::Horizontal, ids).placements(output)
+    };
     slots
         .iter()
         .zip(settings.spacing.place(settings.usable(), cells))

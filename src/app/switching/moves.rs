@@ -381,6 +381,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                     self.workspaces.engine_mut(target),
                     &window,
                     drop,
+                    self.config.layout(),
                 );
             }
             if drop.is_some() && target_is_active {

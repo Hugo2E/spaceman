@@ -14,7 +14,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         workspace: WorkspaceId,
         output: crate::Rect,
     ) -> Vec<crate::Rect> {
-        let mut layout = self.workspaces.engine(workspace).preview(output);
+        let mut layout = self
+            .workspaces
+            .engine(workspace)
+            .preview(output, self.config.layout());
         if self.workspaces.deck(workspace).is_monocle() {
             layout.fill(output);
         }
