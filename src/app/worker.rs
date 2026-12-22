@@ -23,6 +23,7 @@ pub(super) fn spawn_worker(
                 workspace_state,
             ));
             runtime.restore_window_memory(load_window_memory());
+            runtime.release_ignored_owned_windows();
             runtime.journal_start(!restore_on_start);
             if let Some(outputs) = initial_outputs {
                 runtime.note_outputs(&outputs);

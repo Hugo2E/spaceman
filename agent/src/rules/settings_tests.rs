@@ -98,3 +98,19 @@ fn trackpad_swipe_threshold_writes_presets_and_omits_fifteen_default() {
     assert!(!reset.contains("[settings]"), "{reset}");
     assert!(reset.contains("# Trackpad notes."), "{reset}");
 }
+
+#[test]
+fn ignore_unmatched_windows_setting_round_trips_without_changing_existing_rules() {
+    let source = "version = 1\n[[rules]]\nbundle_id = 'com.apple.Terminal'\naction = 'tile'\n";
+    let mut doc = Doc::parse(source);
+    assert!(!doc.ignore_unmatched_windows());
+    doc.set_ignore_unmatched_windows(true);
+    let saved = doc.source();
+    assert!(Config::parse(&saved).unwrap().ignore_unmatched_windows());
+    let mut reloaded = Doc::parse(&saved);
+    assert!(reloaded.ignore_unmatched_windows());
+    reloaded.set_ignore_unmatched_windows(false);
+    let saved = reloaded.source();
+    assert!(!saved.contains("ignore_unmatched_windows"));
+    assert!(saved.contains("com.apple.Terminal"));
+}

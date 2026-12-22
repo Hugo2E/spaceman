@@ -272,10 +272,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 let rules = launch.rules;
                 let patch = rules.over(DispositionPatch::traits(window.resizable, tiled));
                 if patch.is_ignored() {
-                    if let Some(owner) = self.workspaces.workspace_of_any(&window.id) {
-                        log_event!("release {:?} from workspace {}: ignored", window.id, owner);
-                        self.forget_window(owner, &window.id);
-                    }
+                    self.release_ignored_window(&window.id);
                     affinities.insert(window.id.clone(), FrozenWindowAffinity::Ignored);
                     continue;
                 }

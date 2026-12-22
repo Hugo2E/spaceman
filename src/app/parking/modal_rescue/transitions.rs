@@ -109,7 +109,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             Ok(false) => return (false, 0),
             Err(_) => return (false, 1),
         }
-        if self.config.has_ignore_rules() {
+        if self.config.may_ignore_windows() {
             match self.stale_window_ignored(dialog, frame) {
                 Some(false) => {}
                 Some(true) => return (false, 0),
@@ -191,7 +191,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             if self.backend.is_rescuable_offscreen_window(&dialog) != Ok(true) {
                 return None;
             }
-            if self.config.has_ignore_rules()
+            if self.config.may_ignore_windows()
                 && self.stale_window_ignored(&dialog, frame) != Some(false)
             {
                 return None;

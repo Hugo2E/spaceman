@@ -451,7 +451,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             return None;
         }
         let rescuable = match self.backend.is_rescuable_offscreen_window(window) {
-            Ok(true) if self.config.has_ignore_rules() => self
+            Ok(true) if self.config.may_ignore_windows() => self
                 .stale_window_ignored(window, frame)
                 .map(|ignored| !ignored),
             Ok(rescuable) => Some(rescuable),
@@ -737,7 +737,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 }
                 Ok(true) => {}
             }
-            if self.config.has_ignore_rules() {
+            if self.config.may_ignore_windows() {
                 match self.stale_window_ignored(&window, frame) {
                     Some(true) => continue,
                     Some(false) => {}

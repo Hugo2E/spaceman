@@ -264,12 +264,14 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             .snapshot_unless_cancelled(0, &outputs, cancelled)
             .map_err(|error| format!("Observation error: {error}"))?
             .ok_or(WorkerError::Cancelled)?;
+        self.resolve_allowlist_titles(&mut observation);
         if self.recover_observed_unowned_parked(&observation, &mut already_rescued, &mut failed)? {
             observation = self
                 .backend
                 .snapshot_unless_cancelled(0, &outputs, cancelled)
                 .map_err(|error| format!("Observation error: {error}"))?
                 .ok_or(WorkerError::Cancelled)?;
+            self.resolve_allowlist_titles(&mut observation);
             if self.has_observed_unowned_parked(&observation) {
                 return Err("Recovery pending for observed unowned parked window(s)".into());
             }

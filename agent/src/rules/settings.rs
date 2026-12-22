@@ -244,6 +244,19 @@ impl Doc {
         self.set_setting("per_display_workspaces", enabled.then(|| value(true)));
     }
 
+    pub fn ignore_unmatched_windows(&self) -> bool {
+        self.doc
+            .get("settings")
+            .and_then(Item::as_table_like)
+            .and_then(|table| table.get("ignore_unmatched_windows"))
+            .and_then(Item::as_bool)
+            .unwrap_or_default()
+    }
+
+    pub fn set_ignore_unmatched_windows(&mut self, enabled: bool) {
+        self.set_setting("ignore_unmatched_windows", enabled.then(|| value(true)));
+    }
+
     /// Sets `key` in `[settings]`, or removes it (and an emptied table) for `None`, the default.
     pub(super) fn set_setting(&mut self, key: &str, item: Option<Item>) {
         self.set_table_key("settings", key, item);

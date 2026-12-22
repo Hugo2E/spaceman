@@ -57,6 +57,43 @@ pub fn add_absent_applications_with(
     }
 }
 
+/// Standalone probes have no workspace model to own floats or pins. In
+/// allowlist mode, only eligible tiled windows can become placement targets.
+pub fn restrict_to_allowed_tiles(
+    observation: &mut NativeObservation,
+    config: &crate::config::Config,
+) {
+    if !config.ignore_unmatched_windows() {
+        return;
+    }
+    for application in &mut observation.applications {
+        let AppObservation::Complete {
+            app,
+            focused,
+            windows,
+        } = application
+        else {
+            continue;
+        };
+        windows.retain(|window| {
+            let patch =
+                config
+                    .patch(&app.bundle_id, window)
+                    .over(crate::config::DispositionPatch::traits(
+                        window.resizable,
+                        false,
+                    ));
+            !patch.is_ignored() && !patch.floats()
+        });
+        if focused
+            .as_ref()
+            .is_some_and(|id| !windows.iter().any(|window| &window.id == id))
+        {
+            *focused = None;
+        }
+    }
+}
+
 pub fn applicable_placements(
     observation: &NativeObservation,
     reconciliation: &Reconciliation,
@@ -108,6 +145,63 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn standalone_allowlist_drops_unmatched_placements_and_focus() {
+        let app = AppInstanceId {
+            pid: 1,
+            launched_at: 1,
+        };
+        let accepted = PhysicalWindowId {
+            app: app.clone(),
+            window_id: 10,
+        };
+        let ignored = PhysicalWindowId {
+            app: app.clone(),
+            window_id: 20,
+        };
+        let window = |id, title: &'static str| ObservedWindow {
+            id,
+            title: Some(title.into()),
+            frame: Rect::default(),
+            resizable: true,
+            document: None,
+        };
+        let mut observation = NativeObservation {
+            cycle: 1,
+            mouse_down: false,
+            applications: vec![AppObservation::Complete {
+                app: ObservedApplication {
+                    id: app,
+                    bundle_id: "com.apple.Terminal".into(),
+                },
+                focused: Some(ignored.clone()),
+                windows: vec![window(accepted.clone(), "Shell"), window(ignored, "Other")],
+            }],
+        };
+        let config = crate::config::Config::parse(
+            r#"
+version = 1
+[settings]
+ignore_unmatched_windows = true
+[[rules]]
+bundle_id = "com.apple.Terminal"
+title = "Shell"
+action = "tile"
+"#,
+        )
+        .unwrap();
+        restrict_to_allowed_tiles(&mut observation, &config);
+        let AppObservation::Complete {
+            focused, windows, ..
+        } = &observation.applications[0]
+        else {
+            panic!("a complete observation remains complete");
+        };
+        assert_eq!(*focused, None);
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].id, accepted);
+    }
 
     #[test]
     fn only_mismatched_observed_frames_need_application() {

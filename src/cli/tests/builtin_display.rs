@@ -224,3 +224,29 @@ fn config_gets_sets_shows_and_resets_float_new_windows() {
     );
     assert!(!temp.read().contains("float_new_windows"));
 }
+
+#[test]
+fn config_can_enable_and_reset_ignore_unmatched_windows() {
+    let temp = TempConfig::new("ignore-unmatched");
+    temp.write("version = 1\n[settings]\nlayout = 'grid'\n");
+    let set = temp.run(&["config", "set", "ignore_unmatched_windows", "true"]);
+    assert_eq!(set.exit_code, 0, "{:?}", set.stderr);
+    assert!(
+        Config::parse(&temp.read())
+            .unwrap()
+            .ignore_unmatched_windows()
+    );
+    let show = temp.run(&["config", "show", "--json"]);
+    let show: Value = serde_json::from_str(show.stdout.as_deref().unwrap()).unwrap();
+    assert_eq!(show["settings"]["ignore_unmatched_windows"], true);
+    assert_eq!(show["settings"]["layout"], "grid");
+    let reset = temp.run(&["config", "reset", "settings.ignore_unmatched_windows"]);
+    assert_eq!(reset.exit_code, 0, "{:?}", reset.stderr);
+    assert_eq!(
+        temp.run(&["config", "get", "ignore_unmatched_windows"])
+            .stdout
+            .as_deref(),
+        Some("false")
+    );
+    assert!(!temp.read().contains("ignore_unmatched_windows"));
+}

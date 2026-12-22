@@ -141,6 +141,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         // (#423). Only a workspace a display shows qualifies: a hidden one
         // that is still its own selector's last workspace stays hidden (#542).
         let known = self.displays.known_outputs().cloned();
+        self.config = config.clone();
+        self.release_ignored_owned_windows();
         if !config.per_display_workspaces() && self.workspaces.is_per_display() {
             let named: HashSet<_> = config.named_workspaces().collect();
             self.workspaces
@@ -166,7 +168,6 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                     }
                 })
         });
-        self.config = config;
         self.unmovable_stale.forget_ignored();
         if let Some(outputs) = &known {
             self.sync_display_pools(outputs);

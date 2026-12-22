@@ -264,7 +264,12 @@ impl DropGrid {
 }
 
 pub fn pane(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
-    let layout = Layout::with_running(&ui.doc, ui.card_w, &ui.default_floats);
+    let default_floats = if ui.doc.ignore_unmatched_windows() {
+        &[][..]
+    } else {
+        &ui.default_floats
+    };
+    let layout = Layout::with_running(&ui.doc, ui.card_w, default_floats);
     let width = layout.grid.width;
     let view = MapView {
         ui,

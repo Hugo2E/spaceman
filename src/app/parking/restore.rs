@@ -260,6 +260,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         &mut self,
         already_rescued: &mut HashSet<u32>,
     ) -> Result<usize, String> {
+        self.release_ignored_parked_windows();
         let now = self.backend.now();
         let unowned: Vec<_> = self
             .parked
@@ -270,12 +271,23 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             })
             .cloned()
             .collect();
+        // An ignored orphan can never be adopted, even if a modal prevents its
+        // restoration. Keep its durable record and retry later without blocking
+        // layouts of opted-in apps or moving an unrelated ignored dialog.
+        let ignored: HashSet<_> = unowned
+            .iter()
+            .filter_map(|window| {
+                let frame = *self.parked.get(window)?;
+                self.allowlist_ignores_unobserved(window, frame)
+                    .then(|| window.clone())
+            })
+            .collect();
         let space_changed_at = self.backend.active_space_changed_at();
         let space_gesture_at = self.backend.space_gesture_at();
         let due_unowned: Vec<_> = unowned
             .iter()
             .filter(|window| {
-                !self.inaccessible_since.contains_key(*window)
+                (!self.inaccessible_since.contains_key(*window) && !ignored.contains(*window))
                     || !self.parked.last_write(window).is_some_and(|attempted_at| {
                         let space_moved = space_changed_at.is_some_and(|at| at >= attempted_at)
                             || space_gesture_at.is_some_and(|at| at >= attempted_at);
@@ -317,11 +329,11 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             }
         }
         let mut reachable_pending = 0usize;
-        let mut inaccessible_pending = 0usize;
+        let mut nonblocking_pending = 0usize;
         for window in &unowned {
             if self.parked.contains_key(window) {
-                if self.inaccessible_since.contains_key(window) {
-                    inaccessible_pending += 1;
+                if self.inaccessible_since.contains_key(window) || ignored.contains(window) {
+                    nonblocking_pending += 1;
                 } else {
                     reachable_pending += 1;
                 }
@@ -332,7 +344,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 "Recovery pending for {reachable_pending} unowned parked window(s)"
             ));
         }
-        Ok(inaccessible_pending + rescue_failed)
+        Ok(nonblocking_pending + rescue_failed)
     }
 
     fn observed_unowned_parked(
@@ -342,12 +354,19 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         observation
             .applications
             .iter()
-            .flat_map(|app| match app {
-                crate::AppObservation::Complete { windows, .. } => windows.as_slice(),
-                crate::AppObservation::Unavailable { .. }
-                | crate::AppObservation::Terminated { .. } => &[],
+            .filter_map(|app| match app {
+                crate::AppObservation::Complete { app, windows, .. } => Some((app, windows)),
+                _ => None,
             })
-            .map(|window| &window.id)
+            .flat_map(|(app, windows)| {
+                windows
+                    .iter()
+                    .filter(|window| {
+                        !self.config.ignore_unmatched_windows()
+                            || !self.config.patch(&app.bundle_id, window).is_ignored()
+                    })
+                    .map(|window| &window.id)
+            })
             .filter(|window| {
                 self.parked.contains_key(window)
                     && self.workspaces.workspace_of_any(window).is_none()

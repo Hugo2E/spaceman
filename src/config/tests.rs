@@ -914,3 +914,52 @@ fn shortcuts_never_bind_a_plain_or_shift_only_key() {
     }
     assert!(Config::parse("version = 1\n[shortcuts.bindings]\n\"alt+h\" = \"none\"").is_ok());
 }
+
+#[test]
+fn ignore_unmatched_windows_is_opt_in_and_does_not_override_matching_rules() {
+    assert!(!Config::default().ignore_unmatched_windows());
+    assert!(!Config::default().may_ignore_windows());
+    let config = Config::parse(
+        r#"
+version = 1
+[settings]
+ignore_unmatched_windows = true
+float_new_windows = true
+
+[[rules]]
+bundle_id = "com.apple.Terminal"
+title = "Preferences"
+action = "ignore"
+
+[[rules]]
+bundle_id = "com.apple.Terminal"
+action = "tile"
+
+[[rules]]
+bundle_id = "com.apple.Stickies"
+title_contains = "work"
+action = "route"
+workspace = 2
+"#,
+    )
+    .unwrap();
+    assert!(config.may_ignore_windows());
+    assert!(config.patch("com.apple.Safari", &window(None)).is_ignored());
+    assert!(
+        config
+            .patch("com.apple.Stickies", &window(Some("Personal")))
+            .is_ignored()
+    );
+    assert_eq!(
+        config.patch("com.apple.Terminal", &window(None)).management,
+        Some(Management::Tile)
+    );
+    assert!(
+        config
+            .patch("com.apple.Terminal", &window(Some("Preferences")))
+            .is_ignored()
+    );
+    let routed = config.patch("com.apple.Stickies", &window(Some("Work Notes")));
+    assert!(routed.floats());
+    assert_eq!(routed.home, Some(WorkspaceId::TWO));
+}

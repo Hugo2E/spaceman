@@ -70,6 +70,7 @@ enum SettingKey {
     PauseOnBuiltinDisplay,
     PerDisplayWorkspaces,
     FloatNewWindows,
+    IgnoreUnmatchedWindows,
     Outer,
     Spacing(SpacingKey),
 }
@@ -91,6 +92,7 @@ impl SettingKey {
             "pause_on_builtin_display" => Ok(Self::PauseOnBuiltinDisplay),
             "per_display_workspaces" => Ok(Self::PerDisplayWorkspaces),
             "float_new_windows" => Ok(Self::FloatNewWindows),
+            "ignore_unmatched_windows" => Ok(Self::IgnoreUnmatchedWindows),
             spacing::OUTER => Ok(Self::Outer),
             other => SpacingKey::parse(other).map(Self::Spacing).ok_or_else(|| {
                 format!(
@@ -98,7 +100,8 @@ impl SettingKey {
                      update_channel, mouse_follows_focus, trackpad_swipe, \
                      trackpad_swipe_fingers, trackpad_swipe_threshold, \
                      trackpad_swipe_suppress_scroll, menu_bar_icon, pause_on_builtin_display, \
-                     per_display_workspaces, float_new_windows, gaps.inner, gaps.outer, gaps.top, gaps.bottom, \
+                     per_display_workspaces, float_new_windows, ignore_unmatched_windows, \
+                     gaps.inner, gaps.outer, gaps.top, gaps.bottom, \
                      gaps.left, gaps.right, single_window_max_width, single_window_max_height"
                 )
             }),
@@ -121,6 +124,7 @@ impl SettingKey {
             Self::PauseOnBuiltinDisplay => "pause_on_builtin_display",
             Self::PerDisplayWorkspaces => "per_display_workspaces",
             Self::FloatNewWindows => "float_new_windows",
+            Self::IgnoreUnmatchedWindows => "ignore_unmatched_windows",
             Self::Outer => spacing::OUTER,
             Self::Spacing(key) => key.path(),
         }
@@ -130,10 +134,7 @@ impl SettingKey {
     fn read(self, doc: &ConfigDoc) -> (String, serde_json::Value) {
         let settings = &doc.settings;
         match self {
-            Self::Hud => {
-                let hud = settings.effective_hud();
-                (hud.to_string(), serde_json::Value::Bool(hud))
-            }
+            Self::Hud => switch_value(settings.effective_hud()),
             Self::HudStyle => {
                 let style = settings.effective_hud_style().as_str();
                 (
@@ -166,10 +167,7 @@ impl SettingKey {
                 let mode = settings.effective_mouse_follows_focus().as_str();
                 (mode.to_owned(), serde_json::Value::String(mode.to_owned()))
             }
-            Self::TrackpadSwipe => {
-                let on = settings.effective_trackpad_swipe();
-                (on.to_string(), serde_json::Value::Bool(on))
-            }
+            Self::TrackpadSwipe => switch_value(settings.effective_trackpad_swipe()),
             Self::TrackpadSwipeFingers => {
                 let value = doc.effective_trackpad_swipe_fingers();
                 (value.to_string(), serde_json::Value::from(value))
@@ -179,24 +177,19 @@ impl SettingKey {
                 (value.to_string(), serde_json::Value::from(value))
             }
             Self::TrackpadSwipeSuppressScroll => {
-                let on = settings.effective_trackpad_swipe_suppress_scroll();
-                (on.to_string(), serde_json::Value::Bool(on))
+                switch_value(settings.effective_trackpad_swipe_suppress_scroll())
             }
             Self::MenuBarIcon => {
                 let icon = settings.effective_menu_bar_icon().as_str();
                 (icon.to_owned(), serde_json::Value::String(icon.to_owned()))
             }
             Self::PauseOnBuiltinDisplay => {
-                let on = settings.effective_pause_on_builtin_display();
-                (on.to_string(), serde_json::Value::Bool(on))
+                switch_value(settings.effective_pause_on_builtin_display())
             }
-            Self::PerDisplayWorkspaces => {
-                let on = settings.effective_per_display_workspaces();
-                (on.to_string(), serde_json::Value::Bool(on))
-            }
-            Self::FloatNewWindows => {
-                let on = settings.effective_float_new_windows();
-                (on.to_string(), serde_json::Value::Bool(on))
+            Self::PerDisplayWorkspaces => switch_value(settings.effective_per_display_workspaces()),
+            Self::FloatNewWindows => switch_value(settings.effective_float_new_windows()),
+            Self::IgnoreUnmatchedWindows => {
+                switch_value(settings.effective_ignore_unmatched_windows())
             }
             Self::Outer => {
                 let value = settings.effective_outer();
@@ -226,6 +219,7 @@ impl SettingKey {
             Self::PauseOnBuiltinDisplay => settings.pause_on_builtin_display.is_some(),
             Self::PerDisplayWorkspaces => settings.per_display_workspaces.is_some(),
             Self::FloatNewWindows => settings.float_new_windows.is_some(),
+            Self::IgnoreUnmatchedWindows => settings.ignore_unmatched_windows.is_some(),
             Self::Outer => settings.gaps.outer.is_some(),
             Self::Spacing(key) => settings.has_spacing(key),
         }
@@ -248,10 +242,15 @@ impl SettingKey {
             Self::PauseOnBuiltinDisplay => settings.pause_on_builtin_display = None,
             Self::PerDisplayWorkspaces => settings.per_display_workspaces = None,
             Self::FloatNewWindows => settings.float_new_windows = None,
+            Self::IgnoreUnmatchedWindows => settings.ignore_unmatched_windows = None,
             Self::Outer => settings.gaps.outer = None,
             Self::Spacing(key) => settings.clear_spacing(key),
         }
     }
+}
+
+fn switch_value(value: bool) -> (String, serde_json::Value) {
+    (value.to_string(), serde_json::Value::Bool(value))
 }
 
 /// A `config.toml` key the CLI can read and write: a `[settings]` key or a `[labs]` switch.
@@ -429,6 +428,7 @@ enum SettingValue {
     PauseOnBuiltinDisplay(bool),
     PerDisplayWorkspaces(bool),
     FloatNewWindows(bool),
+    IgnoreUnmatchedWindows(bool),
     Outer(i64),
     Spacing(SpacingKey, i64),
     Lab(LabFeature, bool),
@@ -506,6 +506,9 @@ impl SettingValue {
             }
             SettingKey::FloatNewWindows => {
                 parse_switch(Key::Setting(key), raw_value).map(Self::FloatNewWindows)
+            }
+            SettingKey::IgnoreUnmatchedWindows => {
+                parse_switch(Key::Setting(key), raw_value).map(Self::IgnoreUnmatchedWindows)
             }
             SettingKey::Outer => {
                 let parsed = parse_points(key, raw_value)?;
@@ -636,6 +639,13 @@ fn run_set(args: &[&str], path_override: Option<&Path>) -> Result<String, String
                 doc.settings.float_new_windows = Some(parsed);
                 (
                     format!("set float_new_windows = {parsed}"),
+                    serde_json::Value::Bool(parsed),
+                )
+            }
+            SettingValue::IgnoreUnmatchedWindows(parsed) => {
+                doc.settings.ignore_unmatched_windows = Some(parsed);
+                (
+                    format!("set ignore_unmatched_windows = {parsed}"),
                     serde_json::Value::Bool(parsed),
                 )
             }

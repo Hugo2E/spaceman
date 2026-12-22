@@ -192,12 +192,17 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             match self.stale_window_ignored(&window, frame) {
                 Some(false) => {}
                 Some(true) => {
-                    self.unmovable_stale.ignored.insert(id, frame);
+                    if self.config.ignore_unmatched_windows() {
+                        // A window can gain a matching title without moving.
+                        self.unmovable_stale.failed(id, frame, now);
+                    } else {
+                        self.unmovable_stale.ignored.insert(id, frame);
+                    }
                     continue;
                 }
                 None => {
                     log_event!(
-                        "stale parked window {:?}: title unreadable for its rules; retrying",
+                        "stale parked window {:?}: could not check its rules; retrying",
                         window
                     );
                     self.unmovable_stale.failed(id, frame, now);
@@ -244,14 +249,24 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     /// Whether an `ignore` rule covers a window no observation in hand lists (a stale parked
     /// window, #562, or one about to be parked, #663), judged by its app's bundle and its title
     /// like any observed window. A just-relaunched app's bundle comes from the window's owner.
-    /// `None` when a title rule could decide but the title could not be read yet: the caller
-    /// keeps its usual course rather than guess.
+    /// `None` when the required bundle or title evidence is unavailable.
     pub(super) fn stale_window_ignored(
         &mut self,
         window: &crate::PhysicalWindowId,
         frame: crate::Rect,
     ) -> Option<bool> {
         let Some(probe) = self.backend.window_rule_probe(window) else {
+            if self.config.ignore_unmatched_windows() {
+                // No title evidence: do not move a window merely because we
+                // could not check whether a rule allows it.
+                let bundle = self.bundle_id(&window.app)?;
+                if self.config.has_title_rules(bundle) {
+                    return None;
+                }
+                return self
+                    .bundle_disposition(window, frame)
+                    .map(crate::config::DispositionPatch::is_ignored);
+            }
             return Some(
                 self.bundle_disposition(window, frame)
                     .is_some_and(crate::config::DispositionPatch::is_ignored),

@@ -150,24 +150,39 @@ pub fn pane(ui: &Ui, p: Paint) -> El {
     let new_windows = controls::card(
         p,
         "new-windows-card",
-        vec![controls::setting_row(
-            p,
-            "new-windows",
-            "Tiling mode",
-            Some((LAYOUT_MODES[mode_index].2.to_owned(), p.muted())),
-            SegmentedControl::new(
-                &LAYOUT_MODES.map(|(label, _, _)| label.to_owned()),
-                Some(mode_index),
-            )
-            .fit()
-            .on_pick(|ui: &mut Ui, index, _: &mut Tx| {
-                if let Some((_, mode, _)) = LAYOUT_MODES.get(index) {
-                    ui.edit(|doc| doc.set_layout(*mode));
-                }
-            })
-            .build(p.k)
-            .key("layout-mode-picker"),
-        )],
+        vec![
+            controls::setting_row(
+                p,
+                "new-windows",
+                "Tiling mode",
+                Some((LAYOUT_MODES[mode_index].2.to_owned(), p.muted())),
+                SegmentedControl::new(
+                    &LAYOUT_MODES.map(|(label, _, _)| label.to_owned()),
+                    Some(mode_index),
+                )
+                .fit()
+                .on_pick(|ui: &mut Ui, index, _: &mut Tx| {
+                    if let Some((_, mode, _)) = LAYOUT_MODES.get(index) {
+                        ui.edit(|doc| doc.set_layout(*mode));
+                    }
+                })
+                .build(p.k)
+                .key("layout-mode-picker"),
+            ),
+            controls::toggle_row(
+                p,
+                "ignore-unmatched-windows",
+                "Ignore windows without rules",
+                Some((
+                    "Only manages windows matched in Rules".to_owned(),
+                    p.muted(),
+                )),
+                ui.doc.ignore_unmatched_windows(),
+                |ui| {
+                    ui.edit(|doc| doc.set_ignore_unmatched_windows(!doc.ignore_unmatched_windows()))
+                },
+            ),
+        ],
     );
     // A deep link to the gaps lights every row of their card.
     let gap_rows = gap_rows(p, &spacing, open)

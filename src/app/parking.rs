@@ -316,13 +316,15 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             // Pause, which restored it) is released where it is, not parked (#663).
             // One left off-screen by a lost display still parks with its clamped recovery
             // frame, so Pause or its workspace brings it back where the user can see it.
-            if crate::geometry::shows_on(frame, &displays)
-                && self.config.has_ignore_rules()
-                && self.stale_window_ignored(&window, frame) == Some(true)
-            {
-                log_event!("release {:?} from workspace {}: ignored", window, workspace);
-                self.forget_window(workspace, &window);
-                continue;
+            if crate::geometry::shows_on(frame, &displays) && self.config.may_ignore_windows() {
+                match self.stale_window_ignored(&window, frame) {
+                    Some(true) => {
+                        self.release_ignored_window(&window);
+                        continue;
+                    }
+                    None if self.config.ignore_unmatched_windows() => continue,
+                    _ => {}
+                }
             }
             let park_output = Self::display_for_frame(frame, &displays).unwrap_or(output);
             let target =

@@ -92,12 +92,14 @@ impl DispositionPatch {
 }
 
 impl Config {
-    /// Whether any rule ignores windows. Built-in defaults never do.
+    /// Whether a window could be ignored by a rule or the opt-in default.
     #[must_use]
-    pub fn has_ignore_rules(&self) -> bool {
-        self.rules
-            .iter()
-            .any(|rule| rule.action == WindowDisposition::Ignored)
+    pub fn may_ignore_windows(&self) -> bool {
+        self.ignore_unmatched_windows()
+            || self
+                .rules
+                .iter()
+                .any(|rule| rule.action == WindowDisposition::Ignored)
     }
 
     /// Whether some rule that can match `bundle_id`'s windows looks at titles, so a window's

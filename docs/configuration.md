@@ -53,6 +53,7 @@ menu_bar_icon = "full"                # default: "full"; or "compact", "off"
 pause_on_builtin_display = false      # default: false; auto-pause on laptop screen alone
 per_display_workspaces = false        # default: false; independent 1-10 per display
 float_new_windows = false             # default: false; open unrecognized new windows floating
+ignore_unmatched_windows = false      # default: false; manage only windows matched by rules
 single_window_max_width = 0           # default: 0 (off); or 320 through 16384 points
 single_window_max_height = 0          # default: 0 (off); or 320 through 16384 points
 workspace_order = []                  # default: []; workspaces listed first, in order
@@ -88,8 +89,8 @@ launch = "com.tinyspeck.slackmacgap"  # optional when monitor is set; macOS bund
 ```
 
 Each rule requires at least one of `bundle_id`, `title`, or `title_contains`, and every matcher
-present must match. Rules run in file order and the first match wins. Unmatched windows use
-Spaceman's built-in defaults: a static list of utilities (`FLOATING_BUNDLES` in `src/defaults.rs`:
+present must match. Rules run in file order and the first match wins. By default, unmatched windows
+use Spaceman's built-in defaults: a static list of utilities (`FLOATING_BUNDLES` in `src/defaults.rs`:
 Stickies, Calculator, Dictionary, Clock, Weather, System Settings, Passwords, Photo Booth, Voice
 Memos, Digital Color Meter, Archive Utility, Keychain Access, 1Password 7 and 8, Bitwarden, Raycast,
 Alfred, CleanShot X, and Hex) floats at native size, as do dialogs, settings windows, secondary
@@ -131,6 +132,30 @@ Title matching runs live in memory; only your filter string is saved in `config.
 [Security and Privacy](security-and-privacy.md)). Windows not matched by `route` or `ignore` may
 recall a remembered workspace on startup or relaunch; see
 [Remembered Placements](#remembered-placements).
+
+### Manage only windows with rules
+
+Enable **Settings › Layout › Ignore windows without rules** (`settings.ignore_unmatched_windows`,
+default `false`, or `spaceman config set ignore_unmatched_windows true`). Unmatched windows are
+left unmanaged, even if a built-in default would float them or a saved placement exists. An
+explicit matching rule still takes precedence; a `route` rule keeps its usual sizing behavior.
+Already managed windows that no longer match are released; if Spaceman previously parked them, it
+restores them when reachable. If a window refuses to restore, its recovery entry is kept without
+blocking layout for the allowed apps.
+
+For example, to tile only Apple Terminal in Grid, merge these settings and rule into `config.toml`:
+
+```toml
+[settings]
+layout = "grid"
+ignore_unmatched_windows = true
+
+[[rules]]
+bundle_id = "com.apple.Terminal"
+action = "tile"
+```
+
+Remove any other rules that opt windows into management if Terminal should be the only app managed.
 
 ## Workspace HUD
 

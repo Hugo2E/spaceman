@@ -98,6 +98,9 @@ float automatically, and
 a non-activating Workspace HUD capsule shows workspace switches on each display (`Icons` or
 `Layouts`, bottom or top edge).
 
+To manage only specific apps, turn on **Settings › Layout › Ignore windows without rules** and
+add matching rules for those apps (see [Configuration › Rules](docs/configuration.md#manage-only-windows-with-rules)).
+
 Spaceman reloads `~/Library/Application Support/Spaceman/config.toml` live when edited in Settings,
 an editor, or the CLI (full annotated template in [config.example.toml](config.example.toml)):
 

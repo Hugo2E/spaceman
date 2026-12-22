@@ -40,6 +40,7 @@ macro_rules! log_event {
     }};
 }
 
+mod allowlist;
 mod app_loop;
 mod arrange;
 mod backend;

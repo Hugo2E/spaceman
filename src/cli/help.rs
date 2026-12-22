@@ -175,6 +175,7 @@ pub(crate) fn config_help(executable: &str) -> String {
         "  pause_on_builtin_display  true | false  Auto-pause on built-in display, resume on external (default: false)",
         "  per_display_workspaces    true | false  Separate workspaces 1-10 on each display (default: false)",
         "  float_new_windows         true | false  Open unrecognized new windows floating (default: false)",
+        "  ignore_unmatched_windows  true | false  Only manage windows matched by a rule (default: false)",
         "  gaps.inner      0-48              Points between tiled windows (default: 0)",
         "  gaps.outer      0-128             Outer padding at every edge without its own (default: 0)",
         "  gaps.top        0-128             Outer padding at the screen's top edge (default:",

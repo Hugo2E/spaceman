@@ -50,6 +50,7 @@ struct AppSettings {
     pause_on_builtin_display: bool,
     per_display_workspaces: bool,
     float_new_windows: bool,
+    ignore_unmatched_windows: bool,
     spacing: Spacing,
 }
 
@@ -70,6 +71,7 @@ impl Default for AppSettings {
             pause_on_builtin_display: false,
             per_display_workspaces: false,
             float_new_windows: false,
+            ignore_unmatched_windows: false,
             spacing: Spacing::default(),
         }
     }
@@ -165,6 +167,8 @@ struct RawSettings {
     #[serde(default)]
     float_new_windows: bool,
     #[serde(default)]
+    ignore_unmatched_windows: bool,
+    #[serde(default)]
     single_window_max_width: i64,
     #[serde(default)]
     single_window_max_height: i64,
@@ -191,6 +195,7 @@ impl Default for RawSettings {
             pause_on_builtin_display: false,
             per_display_workspaces: false,
             float_new_windows: false,
+            ignore_unmatched_windows: false,
             single_window_max_width: 0,
             single_window_max_height: 0,
             workspace_order: Vec::new(),
@@ -420,6 +425,7 @@ impl Config {
                 pause_on_builtin_display: raw.settings.pause_on_builtin_display,
                 per_display_workspaces: raw.settings.per_display_workspaces,
                 float_new_windows: raw.settings.float_new_windows,
+                ignore_unmatched_windows: raw.settings.ignore_unmatched_windows,
                 spacing: raw.settings.spacing()?,
             },
             labs: raw.labs.into(),
@@ -522,6 +528,12 @@ impl Config {
         self.settings.float_new_windows
     }
 
+    /// Whether windows that match no `[[rules]]` entry are left unmanaged.
+    #[must_use]
+    pub const fn ignore_unmatched_windows(&self) -> bool {
+        self.settings.ignore_unmatched_windows
+    }
+
     /// How many fingers the workspace swipe takes: `settings.trackpad_swipe_fingers`
     /// (default: three; legacy `[labs] four_finger_swipe = true` still resolves to four
     /// when `trackpad_swipe_fingers` is unset). Swipes with the other count are left to macOS.
@@ -568,15 +580,19 @@ impl Config {
         })
     }
 
-    /// What the rules and built-in defaults say about `window`: the first matching user rule
-    /// over the built-in default. Callers add the window's traits with
-    /// [`DispositionPatch::over`].
+    /// The first matching rule over the built-in default, or Ignore when the
+    /// allowlist is on and no rule matches. Callers add traits with [`DispositionPatch::over`].
     #[must_use]
     pub fn patch(&self, bundle_id: &str, window: &ObservedWindow) -> DispositionPatch {
-        let rule = self
-            .matching_rule(bundle_id, window)
-            .map_or(DispositionPatch::NONE, |rule| rule.action.into());
-        rule.over(crate::defaults::patch(bundle_id))
+        match self.matching_rule(bundle_id, window) {
+            Some(rule) => {
+                DispositionPatch::from(rule.action).over(crate::defaults::patch(bundle_id))
+            }
+            None if self.ignore_unmatched_windows() => {
+                DispositionPatch::managed(Management::Ignore)
+            }
+            None => crate::defaults::patch(bundle_id),
+        }
     }
 
     /// Whether the `route` rule matching `window` routes it even when its app already has a

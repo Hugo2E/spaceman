@@ -22,6 +22,7 @@ mod focus_cues;
 mod focus_follows_mouse;
 mod fullscreen;
 mod gestures;
+mod ignore_unmatched_windows;
 mod journal;
 mod launch_switch;
 mod layout;

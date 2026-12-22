@@ -336,28 +336,29 @@ fn to_json(value: impl Serialize) -> Result<String, String> {
         .map_err(|error| format!("failed to encode output: {error}"))
 }
 
-/// The probes tile like the agent: with `config.toml`'s spacing, or none when it can't be read.
+/// Keep standalone frame writes inside the same explicit allowlist as the agent.
 #[cfg(target_os = "macos")]
-fn configured_spacing() -> spaceman::spacing::Spacing {
-    spaceman::config::Config::load()
-        .map(|config| config.spacing())
-        .unwrap_or_default()
-}
-
-#[cfg(target_os = "macos")]
-fn configured_layout() -> spaceman::config::LayoutMode {
-    spaceman::config::Config::load()
-        .map(|config| config.layout())
-        .unwrap_or_default()
+fn configure_probe(
+    observation: &mut spaceman::NativeObservation,
+    settings: &mut spaceman::Settings,
+    should_apply: bool,
+) -> Result<(), String> {
+    let config = match spaceman::config::Config::load() {
+        Ok(config) => config,
+        Err(error) if should_apply => return Err(error),
+        Err(_) => spaceman::config::Config::default(),
+    };
+    settings.spacing = config.spacing();
+    settings.layout = config.layout();
+    spaceman::live::restrict_to_allowed_tiles(observation, &config);
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
 fn run_retile(should_apply: bool) -> Result<SnapshotOutput, String> {
-    let (observation, settings) =
+    let (mut observation, mut settings) =
         spaceman::macos::snapshot(1).map_err(|error| error.to_string())?;
-    let settings = settings
-        .spaced(configured_spacing())
-        .with_layout(configured_layout());
+    configure_probe(&mut observation, &mut settings, should_apply)?;
     if should_apply
         && observation
             .applications
@@ -405,8 +406,6 @@ fn run_watch(
             (None, _) => spaceman::macos::snapshot(ticket.cycle),
         }
         .map_err(|error| error.to_string())?;
-        settings.spacing = configured_spacing();
-        settings.layout = configured_layout();
         if let Some(initial_window_id) = initial_window_id {
             let active_scope = match &mut scope {
                 Some(scope) => scope,
@@ -421,6 +420,7 @@ fn run_watch(
         } else {
             spaceman::live::add_absent_applications(&mut observation, &mut known_apps);
         }
+        configure_probe(&mut observation, &mut settings, should_apply)?;
         let reconciliation = engine
             .accept(ticket, &observation, &settings)
             .map_err(|error| format!("stale synchronous cycle: {error:?}"))?;
@@ -450,8 +450,6 @@ fn run_persistent(should_apply: bool) -> Result<String, String> {
 
     let mut engine = Engine::default();
     let mut known_apps = HashMap::new();
-    let spacing = configured_spacing();
-    let layout = configured_layout();
     let mut output = io::BufWriter::new(io::stdout().lock());
     let mut completed_cycles = 0_u64;
 
@@ -484,8 +482,7 @@ fn run_persistent(should_apply: bool) -> Result<String, String> {
             break;
         }
         spaceman::live::add_absent_applications(&mut observation, &mut known_apps);
-        settings.spacing = spacing;
-        settings.layout = layout;
+        configure_probe(&mut observation, &mut settings, should_apply)?;
         let reconciliation = engine
             .accept(ticket, &observation, &settings)
             .map_err(|error| format!("stale synchronous cycle: {error:?}"))?;
