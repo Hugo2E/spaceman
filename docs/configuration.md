@@ -198,8 +198,10 @@ immediately to tiled windows already on the workspace:
 - `"columns"`: each new window joins the focused tile's split as an equal sibling.
 - `"grid"`: tiles reflow into equal-width, equal-height cells as windows open, close or move.
   Four windows form a 2×2 grid; five form a 3×2 grid with one empty cell. Grid can change shape to
-  meet app minimum sizes; if no equal grid can fit, sizing is best effort. Switching back to a
-  split mode restores the split geometry. Enable it from Terminal with `spaceman config set layout grid`.
+  meet app minimum sizes; with at least three tiles, it never switches to a single row. If no equal
+  grid fits, it adjusts row and tile sizes without flattening the grid. If the combined minimums
+  still exceed the screen, windows may overlap. Switching back to a split mode restores the split
+  geometry. Enable Grid from Terminal with `spaceman config set layout grid`.
 
 `settings.float_new_windows` (default `false`, TOML/CLI: `spaceman config set float_new_windows true`) opens unrecognized new windows floating at their native size without resizing existing tiles. Precedence is explicit `[[rules]]` first, then saved workspace/relaunch placement, then `float_new_windows`. Already-tiled windows, native-tab switches, and windows returning from native fullscreen stay tiled; press `Option+Shift+Space` to tile any floating window into the chosen `layout` (`dwindle`, `columns`, or `grid`).
 

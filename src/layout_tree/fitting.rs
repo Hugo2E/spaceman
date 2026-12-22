@@ -14,31 +14,48 @@ impl LayoutTree {
         output: Rect,
         minimums: &HashMap<SlotId, (i32, i32)>,
     ) -> Self {
-        let child = |row: &[SlotId]| Child {
-            weight: 1,
-            node: Self::flat(Axis::Horizontal, row.iter().copied()).root,
-        };
-        let mut children = Vec::new();
+        let mut breaks = Vec::new();
         let mut start = 0;
         let mut width = 0_i64;
         for (index, id) in slots.iter().enumerate() {
-            let floor = minimums
-                .get(id)
-                .map_or(0, |&(w, _)| w)
-                .max(super::MIN_TILE_EXTENT);
+            let (floor, _) = tile_minimum(*id, minimums);
             let floor = i64::from(floor);
             if index > start
                 && (index - start == columns || width + floor > i64::from(output.width))
             {
-                children.push(child(&slots[start..index]));
+                breaks.push(index);
                 start = index;
                 width = 0;
             }
             width += floor;
         }
         if start < slots.len() {
-            children.push(child(&slots[start..]));
+            breaks.push(slots.len());
         }
+        let preferred = Self::from_rows(slots, &breaks);
+        if required_extent(&preferred.root, Axis::Horizontal, minimums) <= output.width
+            && required_extent(&preferred.root, Axis::Vertical, minimums) <= output.height
+        {
+            return preferred;
+        }
+        // Large windows split across rows can make the preferred partition too
+        // tall. Try different row breaks without changing the order of tiles.
+        fitting_row_breaks(slots, columns, output, minimums)
+            .map_or(preferred, |breaks| Self::from_rows(slots, &breaks))
+    }
+
+    fn from_rows(slots: &[SlotId], breaks: &[usize]) -> Self {
+        let children = breaks
+            .iter()
+            .scan(0, |start, &end| {
+                let row = &slots[*start..end];
+                *start = end;
+                Some(Child {
+                    weight: 1,
+                    node: Self::flat(Axis::Horizontal, row.iter().copied()).root,
+                })
+            })
+            .collect();
         Self {
             root: Node::Split {
                 axis: Axis::Vertical,
@@ -46,15 +63,6 @@ impl LayoutTree {
                 children,
             },
         }
-    }
-
-    pub(crate) fn accommodates(
-        &self,
-        output: Rect,
-        minimums: &HashMap<SlotId, (i32, i32)>,
-    ) -> bool {
-        required_extent(&self.root, Axis::Horizontal, minimums) <= output.width
-            && required_extent(&self.root, Axis::Vertical, minimums) <= output.height
     }
 
     pub(crate) fn fitted(
@@ -76,6 +84,58 @@ impl LayoutTree {
     pub(crate) fn regroups(&self, requested: &Self) -> bool {
         !same_shape(&self.root, &requested.root)
     }
+}
+
+fn tile_minimum(id: SlotId, minimums: &HashMap<SlotId, (i32, i32)>) -> (i32, i32) {
+    let (width, height) = minimums.get(&id).copied().unwrap_or_default();
+    let floor = super::MIN_TILE_EXTENT;
+    (width.max(floor), height.max(floor))
+}
+
+/// Minimum combined row height for each suffix of the row-major order. Each
+/// candidate row must fit horizontally; prohibit consuming the whole workspace
+/// in one row for three or more tiles. Store the chosen break for reconstruction.
+fn fitting_row_breaks(
+    slots: &[SlotId],
+    preferred_columns: usize,
+    output: Rect,
+    minimums: &HashMap<SlotId, (i32, i32)>,
+) -> Option<Vec<usize>> {
+    let count = slots.len();
+    let mut best = vec![None; count + 1];
+    best[count] = Some((0_i64, 0_usize, count));
+    for start in (0..count).rev() {
+        let mut width = 0_i64;
+        let mut height = 0;
+        for (index, id) in slots.iter().enumerate().skip(start) {
+            let (tile_w, tile_h) = tile_minimum(*id, minimums);
+            width += i64::from(tile_w);
+            if width > i64::from(output.width) {
+                break;
+            }
+            height = height.max(tile_h);
+            let end = index + 1;
+            if count >= 3 && end - start == count {
+                break;
+            }
+            if let Some((suffix_height, _, _)) = best[end] {
+                let total = i64::from(height) + suffix_height;
+                if total <= i64::from(output.height) {
+                    let candidate = (total, (end - start).abs_diff(preferred_columns), end);
+                    if best[start].is_none_or(|current| candidate < current) {
+                        best[start] = Some(candidate);
+                    }
+                }
+            }
+        }
+    }
+    let mut start = 0;
+    let mut breaks = Vec::new();
+    while start < count {
+        start = best[start]?.2;
+        breaks.push(start);
+    }
+    Some(breaks)
 }
 
 fn same_shape(left: &Node, right: &Node) -> bool {

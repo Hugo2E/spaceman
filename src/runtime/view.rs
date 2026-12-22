@@ -53,20 +53,11 @@ impl FittedLayout {
         if let Some(grid) = Grid::fitting(slots.len(), output, max_minimum) {
             return (grid != preferred).then_some(Self::Grid(grid));
         }
-        let compact = LayoutTree::compact_rows(&slots, preferred.columns, output, minimums);
-        if !compact.accommodates(output, minimums) {
-            // Some saved splits can fit a constrained workspace that neither
-            // an equal grid nor the row-based fallback can accommodate.
-            let saved = layout
-                .fitted(output, minimums)
-                .unwrap_or_else(|| layout.clone());
-            if saved.accommodates(output, minimums) {
-                return Some(Self::Split(saved));
-            }
-        }
-        Some(Self::Split(
-            compact.fitted(output, minimums).unwrap_or(compact),
-        ))
+        let mut rows = LayoutTree::compact_rows(&slots, preferred.columns, output, minimums);
+        // Fit weights only. Split-mode fitting may put two rows beside each
+        // other when they do not fit vertically, giving Grid a single row.
+        rows.fit_minimums(output, minimums);
+        Some(Self::Split(rows))
     }
 
     pub(super) const fn split(&self) -> Option<&LayoutTree> {

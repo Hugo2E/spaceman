@@ -861,6 +861,73 @@ mod tests {
         assert_eq!((frames[2].x, frames[2].y), (700, 400));
     }
 
+    #[test]
+    fn grid_uses_multiple_rows_when_a_tall_window_would_have_forced_columns() {
+        let output = Rect {
+            width: 1800,
+            height: 1065,
+            ..Rect::default()
+        };
+        let settings = Settings::for_output(output).with_layout(LayoutMode::Grid);
+        let mut engine = Engine::default();
+        for id in 1..=3 {
+            engine.insert_slot(slot(id));
+        }
+        let windows = engine.bound_windows();
+        let mut minimums = WindowMinimums::from([(windows[0].clone(), (400, 650))]);
+        assert!(engine.fit_minimums(&settings, &minimums));
+        let frames: Vec<_> = engine
+            .placements(&settings)
+            .into_iter()
+            .map(|p| p.frame)
+            .collect();
+        assert_eq!(frames[0].height, 650);
+        assert_eq!(frames[2].y, 650);
+
+        // The minima now cannot all fit vertically. A best-effort projection
+        // still has multiple rows rather than silently switching modes.
+        minimums.extend(windows.into_iter().map(|window| (window, (400, 650))));
+        assert!(engine.fit_minimums(&settings, &minimums));
+        let frames: Vec<_> = engine
+            .placements(&settings)
+            .into_iter()
+            .map(|p| p.frame)
+            .collect();
+        assert!(frames[2].y > frames[0].y);
+    }
+
+    #[test]
+    fn grid_fallback_regroups_tall_windows_in_the_same_row_to_fit_vertically() {
+        let output = Rect {
+            width: 1800,
+            height: 1065,
+            ..Rect::default()
+        };
+        let settings = Settings::for_output(output).with_layout(LayoutMode::Grid);
+        let mut engine = Engine::default();
+        for id in 1..=4 {
+            engine.insert_slot(slot(id));
+        }
+        let windows = engine.bound_windows();
+        let minimums = WindowMinimums::from([
+            (windows[1].clone(), (450, 650)),
+            (windows[2].clone(), (450, 650)),
+        ]);
+        assert!(engine.fit_minimums(&settings, &minimums));
+        let frames: Vec<_> = engine
+            .placements(&settings)
+            .into_iter()
+            .map(|p| p.frame)
+            .collect();
+        assert_eq!(frames[1].y, frames[2].y);
+        assert!(frames[1].y > frames[0].y);
+        assert!(
+            frames[1..3]
+                .iter()
+                .all(|f| f.width >= 450 && f.height >= 650)
+        );
+    }
+
     fn observation(cycle: u64, window_id: u32) -> NativeObservation {
         let app = AppInstanceId {
             pid: 10,

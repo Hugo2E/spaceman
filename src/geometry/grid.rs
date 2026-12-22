@@ -18,6 +18,7 @@ impl Grid {
 
     /// Keep the usual shape if it fits. Otherwise try the nearest column count
     /// that can give every tile the largest observed minimum width and height.
+    /// A workspace with three or more windows must not become a single row.
     pub(crate) fn fitting(count: usize, output: Rect, minimum: (i32, i32)) -> Option<Self> {
         let preferred = Self::for_count(count);
         let fits = |columns: usize| {
@@ -28,10 +29,12 @@ impl Grid {
         if count <= 1 || fits(preferred.columns) {
             return Some(preferred);
         }
-        (1..=count)
+        let max_columns = if count >= 3 { count - 1 } else { count };
+        (1..=max_columns)
             .filter(|&columns| fits(columns))
             .min_by_key(|&columns| {
                 (
+                    columns == 1,
                     columns.abs_diff(preferred.columns),
                     count.div_ceil(columns) * columns - count,
                 )
@@ -96,10 +99,7 @@ mod tests {
             Grid::fitting(4, OUTPUT, (850, 150)),
             Some(Grid { columns: 1 })
         );
-        assert_eq!(
-            Grid::fitting(4, OUTPUT, (200, 500)),
-            Some(Grid { columns: 4 })
-        );
+        assert_eq!(Grid::fitting(4, OUTPUT, (200, 500)), None);
         assert_eq!(Grid::fitting(4, OUTPUT, (850, 500)), None);
     }
 }
